@@ -1,0 +1,9 @@
+{
+  "name": "Gjengens Dummeste",
+  "short_name": "Dummeste",
+  "display": "standalone",
+  "start_url": "/",
+  "background_color": "#161129",
+  "theme_color": "#161129",
+  "icons": [{ "src": "/brain.svg", "type": "image/svg+xml", "sizes": "any" }]
+}

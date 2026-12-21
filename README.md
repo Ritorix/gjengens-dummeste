@@ -1,0 +1,210 @@
+# Gjengens Dummeste
+
+Hvem klarer å slippe unna finalen? I hver runde blir de beste spillerne **trygge**. De to siste må duellere, og taperen får tittelen _Gjengens Dummeste_.
+
+**3–20 spillere · Én felles skjerm · Én mobil per spiller**
+
+Dere spiller i nettleseren. Ingen trenger å laste ned en app eller opprette en konto. Én person er vert og styrer spillet. Verten kan også delta.
+
+## Skal du spille?
+
+1. **Skann QR-koden på TV-en** med mobilkameraet. Du kan også åpne spilladressen fra verten, skrive inn den firesifrede spillkoden og trykke **Bli med**.
+2. Velg kallenavn og figur. Trykk **Bli med** og sjekk at navnet ditt vises på TV-en.
+3. Når spillet starter, svarer du på mobilen før tiden går ut. På flervalg sender du svaret med én gang du trykker. Du kan ikke ombestemme deg etter at svaret er registrert.
+4. Se etter **Svar registrert!** Når fasiten vises, kan du trykke **Kilde** hvis det blir diskusjon rundt bordet.
+
+Har du blitt **trygg**? Da slipper du finalen. Du kan fortsatt spille for moro skyld, men du tar ikke poeng eller plasseringer fra dem som fortsatt konkurrerer.
+
+## Skal du være vert?
+
+Åpne spilladressen på en TV eller en datamaskin koblet til TV-en. Hvis dere mangler en spilladresse, finner den som skal sette opp spillet veiledningen i [siste kapittel](#for-teknisk-personell).
+
+1. Trykk **Opprett spill på TV**. La QR-koden stå på skjermen mens alle blir med.
+2. Vil du spille selv? Bli med fra din egen mobil. Trykk på tannhjulet ved siden av navnet ditt på TV-en for å styre spillet fra mobilen.
+3. Åpne **Spilloppsett**. Første gang anbefaler vi **Standard**. La alle pakkene stå uavkrysset for å få med både quiz og praktiske oppgaver.
+4. Trykk **Start spillet** når alle er med. Dere må være minst tre.
+5. Vent til alle har svart eller tiden er ute. **Vis svar** avslutter spørsmålet med én gang. Trykk **Fortsett** når alle har sett fasiten og eventuelle straffer.
+
+Etter finalen kan du velge **Spill igjen**. Da kommer de samme spillerne tilbake til venterommet med blanke poengsummer.
+
+### Velg tempo
+
+Dette er innstillingene som følger med spillet. Verten kan velge mellom dem før start.
+
+| Oppsett     | Spørsmål per runde | Vanlig svartid | Spørsmål i finalen |
+| ----------- | -----------------: | -------------: | -----------------: |
+| Hurtigspill |                  3 |        10 sek. |                  5 |
+| Standard    |                  5 |        15 sek. |                  5 |
+| Hyttetur    |                  7 |        20 sek. |                  5 |
+
+Enkelte spørsmål og praktiske oppgaver har egen tidsfrist. Når praktiske oppgaver er slått på og dere har valgt både quiz og praktiske pakker, er den siste oppgaven i hver runde praktisk. Den teller med i antallet over.
+
+## Poeng, omspill og finale
+
+- **Vanlige spørsmål:** Riktig svar gir 1 poeng. Feil svar eller ingen svar gir 0. På «Nærmest vinner» får alle som er like nær fasiten, poeng hvis ingen er nærmere.
+- **Etter hver runde:** Én eller flere av spillerne med flest poeng blir trygge. Resten starter neste runde med 0 poeng.
+- **Ved poenglikhet:** Hvis det er uavgjort om hvem som slipper unna, får de som står likt, ekstra spørsmål til det er avgjort.
+- **Finalen:** De to siste starter på likt. Den med flest finalepoeng slipper unna. Den andre blir **Gjengens Dummeste**.
+
+**Eksempel:** Fire venner spiller. Kari får flest poeng i første runde og er trygg. I neste runde slipper Ola unna. Emil og Ida møtes i finalen. Ida vinner 4–3, så Emil får tittelen.
+
+## Praktiske oppgaver
+
+Vil dere bare spille én type oppgave? I **Spilloppsett** velger du kun den aktuelle pakken og lar **Praktisk oppgave sist i hver runde** stå på.
+
+### Fingerferdig – husk mønsteret
+
+Alle får se det samme tilfeldige mønsteret på mobilen i 5 sekunder. Når rutene slukker, har du 15 sekunder på å trykke på de samme rutene. Trykk igjen for å fjerne et valg. Trykk **Lås mønster** når du er klar.
+
+Du får **1 poeng** hvis alle rutene stemmer. På TV-en ser dere det opprinnelige mønsteret når fasiten vises.
+
+### Hanois tårn – raskest ferdig får flest poeng
+
+Flytt hele tårnet fra stolpe **A** til **C**. Du kan bruke **B** som mellomstasjon.
+
+1. Trykk på stolpen du vil flytte en skive **fra**, så på stolpen du vil flytte den **til**.
+2. Du kan bare flytte den øverste skiven. En større skive kan aldri ligge oppå en mindre.
+3. Bruk **Angre** eller **På nytt** hvis du står fast. Klokka fortsetter å gå.
+
+Når tårnet er på plass, sendes løsningen automatisk. Dere starter med 3 skiver og 60 sekunder. Det er **rekkefølgen dere blir ferdige i** som avgjør poengene. Du kan bruke så mange lovlige trekk du vil innen fristen.
+
+| Med fem spillere i konkurransen | 1. plass | 2. plass | 3. plass | 4. plass | 5. plass | Ikke ferdig |
+| ------------------------------- | -------: | -------: | -------: | -------: | -------: | ----------: |
+| Standardpoeng                   |        5 |        4 |        3 |        2 |        1 |           0 |
+
+Førsteplassen gir like mange poeng som det er spillere igjen i konkurransen, med mindre arrangøren har valgt en egen poengfordeling. Etterpå kan dere bruke **Neste trekk** for å se en kortest mulig løsning.
+
+**Vil du øve?** Åpne **Spilleregler** på forsiden og velg **Prøv Hanois tårn**. Der kan du prøve 2–5 skiver uten tidspress.
+
+## Straffer
+
+Alle som svarer feil, får en straff. Det gjelder også spillere som er trygge. Hvis alle svarer feil, kan hele gjengen få én fellesstraff. Følg med på mobilen og TV-en for å se hvem som skal fortelle en vits, mime et dyr eller holde en tale.
+
+**Vil dere spille uten drikkeoppgaver?** Kryss av for **Bare oppgaver uten drikke** i **Spilloppsett**. Ellers velger alle selv hva de drikker. Vann fungerer fint.
+
+## Hvis noe går galt underveis
+
+| Hva skjedde?                               | Hva gjør dere?                                                                                                                                                                   |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| QR-koden virker ikke                       | Åpne spilladressen fra verten og skriv inn koden på TV-en. Hvis spillet bare er tilgjengelig hjemme hos verten, kobler du mobilen til samme Wi-Fi.                               |
+| Mobilen låste seg, eller du lukket fanen   | Åpne spillet i samme nettleser på samme mobil. Velg **Fortsett spill** på forsiden hvis du får valget.                                                                           |
+| Det står «Sender svar …»                   | Vent på bekreftelsen. Mobilen prøver igjen når forbindelsen er tilbake. Svaret må komme fram før fristen.                                                                        |
+| Du må bytte mobil                          | Åpne spillet på den nye mobilen, skriv inn navnet ditt og velg **Byttet telefon? Be om tilgang**. Verten velger **Erstatt mobilen til …** ved riktig navn. Du beholder poengene. |
+| Noen mistet forbindelsen midt i en oppgave | Verten kan sette spillet på pause. Under **Vertskontroller** kan verten også gjenta eller bytte spørsmålet. Da slettes poengene fra det opprinnelige forsøket.                   |
+| TV-en ble lukket                           | Åpne spilladressen igjen i samme nettleser på samme enhet og velg **Fortsett spill**.                                                                                            |
+
+## Lag deres egne spørsmål og straffer
+
+Den som har fått administratortilgang, kan velge **Admin** på forsiden. Du trenger ikke administratortilgang for å være vert.
+
+- **Spørsmål:** Velg **Ny**, skriv spørsmålet, legg inn svar og merk fasiten. Legg ved en lenke til kilden. Skriv et nytt pakkenavn hvis dere vil samle egne spørsmål til for eksempel en hyttetur.
+- **Straffer:** Velg når straffen skal dukke opp, hva den skal si, og om den skal vises på mobilen, TV-en eller begge. Skriv for eksempel `{player} skal mime et dyr`, så setter spillet inn riktig navn.
+- **Spilloppsett:** Endre antall spørsmål, svartid og lengden på finalen. For å endre antall skiver, tid eller poeng per plassering i **Hanois tårn**, rediger selve oppgaven under **Spørsmål**.
+
+Lagre før dere starter spillet. Endringer påvirker ikke en kamp som allerede er i gang.
+
+---
+
+## For teknisk personell
+
+Én Node.js 24-prosess leverer nettleserappen, HTTP-API-et og Socket.IO. Spillet bruker SQLite i WAL-modus og krever én kjørende instans med skrivbar, varig lagring.
+
+### GitHub Actions og versjoner
+
+[Docker-arbeidsflyten](.github/workflows/docker.yml) tester spillet i Docker og Chrome. Ved vellykket push til `main` eller `dev` publiseres Linux-imager for AMD64 og ARM64 til `ghcr.io/ritorix/gjengens-dummeste`.
+
+| Hendelse | Eksempel | Resultat |
+| --- | --- | --- |
+| Første push til `main` | `v1.0.0` | Stabil versjon og Git-tagg |
+| Push til `dev` | `dev-abc123def456` | Utviklingsversjon, også tilgjengelig som `dev` |
+| Pull request mot `main` | `v1.0.1-pr.14` | Bygges og testes uten publisering |
+| Sammenslåing til `main` | `v1.0.1` | Stabil versjon og Git-tagg. Oppdaterer også `latest`, `v1` og `v1.0`. |
+
+Gjør endringer på `dev` og åpne en pull request mot `main`. Bruk **Squash and merge** eller **Create a merge commit** for å øke siste tall én gang per pull request. Nummeret beregnes fra førsteforeldrehistorikken på `main` siden siste endring i `VERSION`. Direkte commits på `main` teller også. Unngå rebase med flere commits og omskriving av historikken på `main`.
+
+For en ny underversjon endrer du `VERSION` fra for eksempel `v1.0.0` til `v1.1.0` i en pull request. Neste ordinære sammenslåing blir `v1.1.1`. En ny kjøring av samme commit beholder samme versjon.
+
+Arbeidsflyten bruker GitHubs innebygde `GITHUB_TOKEN` og trenger skrivetilgang til pakker og Git-tagger. Kontroller pakkens synlighet i GitHub Packages før du bruker den uten innlogging. For å kjøre en bestemt utgave, bruk for eksempel `ghcr.io/ritorix/gjengens-dummeste:v1.0.0` som `image` i Compose eller Kubernetes. Fjern `build` fra Compose hvis du kun vil hente ferdige imager.
+
+### Docker Compose
+
+Opprett `.env` ved siden av `compose.yaml`. Bytt ut eksempelverdiene med egen adresse og et unikt passord. Hold filen utenfor versjonskontroll.
+
+```dotenv
+PUBLIC_URL=https://quiz.example.org
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=erstatt-med-et-langt-tilfeldig-passord
+```
+
+```sh
+docker compose up -d --build --wait
+docker compose ps
+curl -fsS http://127.0.0.1:3000/health
+```
+
+Del `PUBLIC_URL` med verten. For testing på et betrodd lokalnett kan du bruke maskinens LAN-adresse, f.eks. `http://192.168.1.25:3000`. `localhost` på en telefon peker til telefonen selv. HTTP sender passord og informasjonskapsler ukryptert. Bruk HTTPS ved offentlig tilgang.
+
+Etter endringer i `.env` kjører du `docker compose up -d` på nytt. Bytte av domene krever ny innlogging og kan kreve at verten godkjenner spillernes enheter på nytt.
+
+### Nettverk og omvendt proxy
+
+| Innstilling               | Verdi                                                                                                                            |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Eneste nødvendige port    | `3000/tcp`, HTTP internt. Avslutt TLS i proxyen.                                                                                 |
+| Ekstern adresse           | `PUBLIC_URL` med protokoll, vertsnavn og eventuell port. Bruk roten `/`. Adressen brukes i QR-koder og ved kontroll av `Origin`. |
+| Proxy                     | Videresend `Host`, bevar nettleserens `Origin` og tillat både WebSocket-oppgradering og HTTP-polling på `/socket.io/`.           |
+| Tidsavbrudd og opplasting | Minst 75 sekunder ved inaktiv forbindelse. Tillat forespørsler på minst 8 MiB for import.                                        |
+| Mellomlagring             | Ikke mellomlagre `/api/` eller `/socket.io/`.                                                                                    |
+| Helsekontroll             | `GET /health` sjekker at HTTP-prosessen svarer.                                                                                  |
+| Sider                     | `/` for verten, `/join` for spillere, `/admin` for administrasjon og `/hanoi` for øving.                                         |
+
+Compose publiserer porten på alle nettverksgrensesnitt. Ved offentlig drift bør brannmuren begrense direkte tilgang til proxyen. En firesifret romkode gir tilgang til fellesvisningen og innmelding i et åpent venterom. Begrens tilgang til gruppen i proxyen og sett grenser for nye tilkoblinger og innloggingsforsøk.
+
+### Brukere, lagring og gjenoppretting
+
+- **Administrator:** Ved første oppstart opprettes en konto med `ADMIN_USERNAME` og `ADMIN_PASSWORD` (minst 10 tegn). Senere passordendringer gjøres under **Administratorer**. Endringer i `.env` overskriver ikke kontoen. Ved direkte oppstart uten passord og uten eksisterende konto er administrasjon deaktivert. Administratorøkter utløper etter 12 timer eller ved omstart.
+- **Sikkerhetskopi:** Stopp containeren og kopier hele volumet `game-data`, montert på `/app/data`. Ta med SQLite-filene og `images/`. **`docker compose down -v` sletter volumet.** JSON-eksport inneholder spillinnhold og bildereferanser, men utelater bildefiler, økter, brukere og historikk.
+- **Spillerøkter:** Enhetsidentiteten ligger i en informasjonskapsel i 30 dager. Nettleseren henter oppdatert spillstatus ved gjenoppkobling. Første godkjente svar gjelder. Rom uten tilkoblede enheter utløper etter 24 timers inaktivitet.
+- **Omstart:** En avbrutt nedtelling gjenopprettes på pause. Ved bråstopp beregnes gjenværende tid fra sist lagrede tilstand. Verten kan fortsette når spillerne er tilbake.
+
+### Import og poengberegning
+
+Startinnholdet er 160 norske spørsmål, fire mønsteroppgaver og Hanois tårn. Bruk CSV-eksporten under **Spørsmål** som importmal. Import hopper over spørsmål med samme tekst. Gjenoppretting fra JSON erstatter alt spillinnhold.
+
+| Felt eller type     | Format                                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options`, `answer` | Svaralternativer som JSON-liste. Skill godkjente fritekstvarianter med semikolon.                                                                       |
+| `source`            | HTTP(S)-lenke til fasiten. Kontroller selv at kilden støtter svaret.                                                                                    |
+| `seconds`           | `0` bruker oppsettets tidsfrist for vanlige spørsmål. Praktiske oppgaver krever 3–300 sekunder.                                                         |
+| `type=grid`         | `source=original:grid`, `tiles=1…15`, `preview=2…15` sekunder. Ved gjentakelse beholdes mønsteret.                                                      |
+| `type=hanoi`        | `disks=2…5`. Valgfritt `rankPoints`, f.eks. `10,7,5`, gir 10, 7, 5, 4 og 3 poeng med fem deltakere. Videre plasseringer synker med ett poeng ned til 1. |
+
+Serveren kontrollerer trekkene i Hanois tårn og rangerer gyldige løsninger i mottaksrekkefølge. Nettverksforsinkelse teller med i tiden, pauser trekkes fra. Bare spillere som konkurrerer i den aktuelle oppgaven, får plassering.
+
+Merk drikkeoppgaver i admin slik at de omfattes av fem minutters pause mellom drikkeoppgaver og kan filtreres bort. Hvis ingen regel passer ved feil svar eller tidsavbrudd, er standardoppgaven å fortelle en vits.
+
+### Kubernetes
+
+Bygg og publiser containerimaget i eget register. Sett `image` i `kubernetes.yaml` til den publiserte versjonen. Bruk samme `.env` som for Compose:
+
+```sh
+kubectl create secret generic gjengens-env --from-env-file=.env
+kubectl apply -f kubernetes.yaml
+```
+
+Pek Ingress mot `gjengens-dummeste:3000`. Manifestet bruker ClusterIP, én replika, `Recreate` og et ReadWriteOnce-volum på 1 GiB. Velg en lagringsklasse med lokale filsystemegenskaper som støtter SQLite WAL. UID/GID 1000 må ha skrivetilgang. Ikke skaler ut til flere replikaer.
+
+### Lokal utvikling og tester
+
+Bruk Node.js 24 og npm. Utelat `PUBLIC_URL` ved lokal HTTP-testing på `localhost`. `PORT` er som standard `3000`, og `DATA_DIR` er `./data`. Bygg på nytt etter endringer i brukergrensesnittet.
+
+```sh
+npm ci
+npm run build
+npm test
+npm run test:browser  # Krever Google Chrome
+npm run test:docker   # Krever Docker og Google Chrome
+npm start
+```
+
+Testene bruker egne midlertidige databaser. Docker-testen bygger et eget image og kjører integrasjonstestene i separate containere, slik at de ikke endrer det kjørende Compose-spillet.

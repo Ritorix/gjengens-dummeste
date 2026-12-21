@@ -1,0 +1,478 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { seed } from "../seed.js";
+import { replay, shortest } from "../hanoi.js";
+import {
+  start,
+  submit,
+  undoReveal,
+  reveal,
+  next,
+  validate,
+  hideGrid,
+  ask,
+} from "../game.js";
+import { execFileSync, spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { once } from "node:events";
+import { io } from "socket.io-client";
+import { chromium } from "playwright-core";
+
+const config = {
+  seconds: 60,
+  count: 1,
+  final: 1,
+  random: false,
+  explain: true,
+  practical: false,
+};
+test("all questions have sources; a missing or unsafe citation is rejected", () => {
+  const { questions } = seed();
+  assert.equal(questions.length, 165);
+  questions.forEach(validate);
+  for (const source of ["", null, "file:///test"])
+    assert.throws(() => validate({ ...questions[0], source }));
+});
+test("Hanoi: legal solutions, invalid moves and scoring", () => {
+  for (let n = 2; n <= 5; n++) {
+    const solution = shortest(n);
+    assert.equal(solution.length / 2, 2 ** n - 1);
+    assert.equal(replay(n, solution).C.length, n);
+  }
+  const g = { players: ["a", "b", "c"].map((id) => ({ id, name: id })) };
+  start(g, seed(), { ...config, practical: true, packs: ["Hanois tårn"] });
+  assert.equal(g.duration, 60000);
+  for (const moves of ["AC", "CA", "ACAC", "AA", "XY", "ABC", "ACACAC"]) {
+    assert.throws(() => submit(g, g.players[0], g.turn, moves));
+  }
+  submit(g, g.players[0], g.turn, "ABBA" + shortest(3));
+  reveal(g, () => true);
+  assert.deepEqual(g.correct, ["a"]);
+  assert.equal(g.players[0].score, 3);
+});
+test("Hanoi places survive retries and pauses, and repeat cancels exact points", () => {
+  for (const custom of [false, true]) {
+    const g = {
+      players: ["a", "b", "c", "d", "e", "f"].map((id) => ({ id, name: id })),
+    };
+    const bank = seed();
+    const q = bank.questions.find((q) => q.type === "hanoi");
+    if (custom) q.rankPoints = "10, 7, 5";
+    validate(q);
+    start(g, bank, { ...config, practical: true, packs: [q.pack] });
+    const [a, b, c, d, e, f] = g.players;
+    f.safe = true;
+    const finish = (p, ms) =>
+      submit(g, p, g.turn, shortest(3), g.deadline - g.duration + ms);
+    finish(f, 1000);
+    finish(d, 2000);
+    finish(d, 2300);
+    g.deadline += 6000;
+    finish(b, 3000);
+    finish(a, 3000);
+    finish(c, 4000);
+    assert.deepEqual(
+      g.finishes.map((x) => x.id),
+      ["d", "b", "a", "c"],
+    );
+    assert.deepEqual(
+      g.finishes.map((x) => x.ms),
+      [2000, 3000, 3000, 4000],
+    );
+    reveal(g, () => true);
+    assert.deepEqual(
+      g.players.map((p) => p.score),
+      custom ? [5, 7, 4, 10, 0, 0] : [3, 4, 2, 5, 0, 0],
+    );
+    undoReveal(g);
+    ask(g, true);
+    assert(g.players.every((p) => p.total === 0 && p.score === 0));
+    assert.deepEqual(g.finishes, []);
+  }
+});
+test("escape, tiebreaker and finale; escaped players can keep answering", () => {
+  const g = { players: ["a", "b", "c"].map((name) => ({ name, id: name })) };
+  start(g, seed(), config);
+  for (const winners of ["ab", "a", "ab"]) {
+    for (const p of g.players)
+      submit(
+        g,
+        p,
+        g.turn,
+        winners.includes(p.name)
+          ? g.q.answer
+          : g.q.options.find((x) => x !== g.q.answer),
+      );
+    reveal(g, () => true);
+    next(g);
+    if (winners === "ab" && !g.final) assert.deepEqual(g.tie, ["a", "b"]);
+    if (g.phase === "round") next(g);
+  }
+  assert.equal(g.loser, "c");
+  assert.equal(g.players[0].total, 3);
+});
+test("random grid is shared, repeatable and scored only after preview", () => {
+  const g = { players: ["a", "b", "c"].map((name) => ({ name, id: name })) };
+  start(g, seed(), { ...config, practical: true, packs: ["Fingerferdig"] });
+  for (let i = 0; i < 30; i++) {
+    const answer = g.q.answer;
+    assert.equal(new Set(answer.split(",")).size, g.q.tiles);
+    assert.throws(() => submit(g, g.players[0], g.turn, answer));
+    ask(g, true);
+    assert.equal(g.q.answer, answer);
+    hideGrid(g);
+    for (const p of g.players) submit(g, p, g.turn, answer);
+    reveal(g, () => true);
+    assert.equal(g.correct.length, 3);
+    ask(g);
+    assert.notEqual(g.q.answer, answer);
+  }
+});
+test("wrong answers get challenges even after escape or a group cooldown", () => {
+  const g = {
+    players: ["a", "b", "c"].map((id) => ({ id, name: id, skip: true })),
+  };
+  const content = seed();
+  content.rules = content.rules.filter((r) => r.drink);
+  start(g, content, { ...config, party: false });
+  const wrong = () => g.q.options.find((x) => x !== g.q.answer);
+  for (const p of g.players) submit(g, p, g.turn, wrong());
+  reveal(g, () => true);
+  assert.equal(g.prompts.length, 1);
+  assert.equal(g.prompts[0].id, undefined);
+  ask(g);
+  g.players[0].safe = true;
+  for (const p of g.players)
+    submit(g, p, g.turn, p.id === "b" ? g.q.answer : wrong());
+  reveal(g, () => true);
+  assert.deepEqual(
+    g.prompts.map((r) => r.id),
+    ["a", "c"],
+  );
+  assert(g.prompts.every((r) => r.text.includes("vits")));
+});
+async function dockerServer(t) {
+  const listener = createServer().listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  const { port } = listener.address();
+  listener.close();
+  await once(listener, "close");
+  const url = `http://127.0.0.1:${port}`;
+  const docker = (...args) =>
+    execFileSync("docker", args, { encoding: "utf8", timeout: 15000 }).trim();
+  // Isolate destructive content changes and restarts from the Compose game.
+  const id = docker(
+    "run",
+    "-d",
+    "-p",
+    `127.0.0.1:${port}:3000`,
+    "-v",
+    "/app/data",
+    "-e",
+    `PUBLIC_URL=${url}`,
+    "-e",
+    "ADMIN_PASSWORD=test-only-password",
+    "gjengens-dummeste:test",
+  );
+  t.after(() => docker("rm", "-fv", id));
+  async function ready() {
+    for (let i = 0; i < 50; i++) {
+      const response = await fetch(url + "/health", {
+        signal: AbortSignal.timeout(800),
+      }).catch(() => null);
+      if (response?.ok) return;
+      await delay(100);
+    }
+    throw Error("Container did not start: " + docker("logs", id));
+  }
+  await ready();
+  return {
+    url,
+    restart: async () => {
+      docker("restart", id);
+      await ready();
+    },
+  };
+}
+async function server(t) {
+  if (process.env.DOCKER_TEST) return dockerServer(t);
+  const dir = mkdtempSync(tmpdir() + "/gd-");
+  let child;
+  async function stop() {
+    if (child?.exitCode === null) {
+      child.kill();
+      await once(child, "exit");
+    }
+  }
+  t.after(async () => {
+    await stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  async function run(port = 0) {
+    child = spawn(process.execPath, ["server.js"], {
+      env: {
+        ...process.env,
+        PORT: port,
+        DATA_DIR: dir,
+        PUBLIC_URL: "",
+        ADMIN_PASSWORD: "test-only-password",
+        ADMIN_USERNAME: "admin",
+      },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    const [out] = await Promise.race([
+      once(child.stdout, "data"),
+      once(child, "exit").then(() => {
+        throw Error("Server stopped");
+      }),
+    ]);
+    return out.toString().trim();
+  }
+  const url = await run();
+  return {
+    url,
+    restart: async () => {
+      await stop();
+      await run(new URL(url).port);
+    },
+  };
+}
+test(
+  "20 players, two rooms, duplicates, disconnect, TV restart and private sources",
+  { timeout: 30000 },
+  async (t) => {
+    const { url, restart } = await server(t);
+    async function client(cookie) {
+      cookie ??= (await fetch(url + "/api/session")).headers
+        .get("set-cookie")
+        .split(";")[0];
+      const s = io(url, {
+        extraHeaders: { Cookie: cookie },
+        transports: ["websocket"],
+        reconnection: false,
+      });
+      t.after(() => s.close());
+      await once(s, "connect");
+      return {
+        cookie,
+        s,
+        send: async (type, code, extra = {}) => {
+          const result = await s
+            .timeout(4000)
+            .emitWithAck("action", { type, code, ...extra });
+          assert(!result.error, result.error);
+          return result.state || result;
+        },
+      };
+    }
+    const tv = await client();
+    const { code } = await tv.send("create");
+    const other = await client();
+    const b = await other.send("create");
+    await tv.send("watch", code);
+    const players = await Promise.all(
+      Array.from({ length: 20 }, async (_, i) => {
+        const c = await client();
+        await c.send("watch", code);
+        await c.send("join", code, { name: `Name ${i}`, avatar: "🐸" });
+        return c;
+      }),
+    );
+    assert.equal((await other.send("watch", b.code)).players.length, 0);
+    const lobby = await tv.send("watch", code);
+    assert.equal(lobby.players.length, 20);
+    const auth = await fetch(url + "/api/admin/content");
+    assert.equal(auth.status, 401);
+    const login = await fetch(url + "/api/login", {
+      method: "POST",
+      headers: {
+        Origin: url,
+        Cookie: tv.cookie,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ name: "admin", password: "test-only-password" }),
+    });
+    const headers = {
+      Cookie: login.headers.get("set-cookie").split(";")[0],
+      Origin: url,
+      "Content-Type": "application/json",
+    };
+    const content = await (
+      await fetch(url + "/api/admin/content", { headers })
+    ).json();
+    content.presets[0] = { ...content.presets[0], ...config };
+    assert.equal(
+      (
+        await fetch(url + "/api/admin/content", {
+          headers,
+          method: "POST",
+          body: JSON.stringify(content),
+        })
+      ).status,
+      200,
+    );
+    await tv.send("start", code, {
+      config: content.presets[0],
+      rev: lobby.rev,
+    });
+    const one = players[0];
+    const game = await one.send("watch", code);
+    assert.equal(game.q.source, null);
+    assert.equal(game.q.answer, null);
+    await one.send("answer", code, { turn: game.turn, value: "12" });
+    await one.send("answer", code, { turn: game.turn, value: "1" });
+    one.s.close();
+    await restart();
+    const back = await client(one.cookie);
+    const restored = await back.send("watch", code);
+    assert.equal(restored.me, game.me);
+    assert.equal(restored.mine, "12");
+    assert(restored.paused > 0);
+    const host = await client(tv.cookie);
+    const state = await host.send("watch", code);
+    assert(state.host);
+    await host.send("reveal", code, { rev: state.rev });
+    const result = await back.send("watch", code);
+    assert.equal(result.q.answer, "12");
+    assert.match(result.q.source, /Gregorian_calendar/);
+    assert.deepEqual(result.correct, [game.me]);
+    const replacement = await client();
+    await replacement.send("watch", code);
+    await replacement.send("request", code, { name: "Byttet telefon" });
+    const pending = await host.send("watch", code);
+    await host.send("approve", code, {
+      request: pending.requests[0].id,
+      id: game.me,
+      rev: pending.rev,
+    });
+    assert.equal((await back.send("watch", code)).me, undefined);
+    const recovered = await replacement.send("watch", code);
+    assert.equal(recovered.me, game.me);
+    assert.equal(recovered.mine, "12");
+  },
+);
+test(
+  "Chrome: TV, phones, reload, answer reveal, admin editing",
+  { skip: !process.env.BROWSER_TEST, timeout: 45000 },
+  async (t) => {
+    const { url } = await server(t);
+    const browser = await chromium.launch({ channel: "chrome" });
+    t.after(() => browser.close());
+    const errors = [];
+    async function page(path) {
+      const p = await browser.newPage({
+        viewport:
+          path === "/"
+            ? { width: 1280, height: 800 }
+            : { width: 390, height: 844 },
+      });
+      p.setDefaultTimeout(9000);
+      p.on("pageerror", (err) => errors.push(err.message));
+      await p.goto(url + path);
+      return p;
+    }
+    const tv = await page("/");
+    await tv.getByText("Opprett spill på TV").click();
+    const code = await tv.locator(".pin").textContent();
+    const phones = await Promise.all(
+      ["Ola", "Emil", "Kari"].map(async (name) => {
+        const p = await page("/join/" + code);
+        await p.getByPlaceholder("Kallenavn").fill(name);
+        await p.getByText("Bli med", { exact: true }).click();
+        await p.getByText("Venter på spillstart …").waitFor();
+        return p;
+      }),
+    );
+    await tv.locator("summary").first().click();
+    await tv.getByLabel("Gjengens favoritter").check();
+    await tv.getByText("Start spillet").click();
+    await phones[0].locator(".question").waitFor();
+    await phones[0].reload();
+    await phones[0].locator(".question").waitFor();
+    await tv.getByText("Vis svar").click();
+    for (const p of phones) await p.locator(".source").waitFor();
+    for (const p of [tv, ...phones]) {
+      const source = p.getByRole("link", { name: "Kilde", exact: true });
+      assert.match(await source.getAttribute("href"), /^https?:\/\//);
+    }
+    await tv.getByText("Vertskontroller").click();
+    await tv.getByText("Tilbake til lobby").click({ trial: true });
+    tv.once("dialog", (d) => d.accept());
+    await tv.getByText("Tilbake til lobby").click();
+    await tv.getByText(/Spilloppsett ·/).click();
+    await tv.getByLabel("Fingerferdig").check();
+    await tv.getByText("Start spillet").click();
+    const pattern = async (p) =>
+      p
+        .locator(".tiles [aria-pressed=true]")
+        .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("aria-label")));
+    await phones[0].locator(".tiles").waitFor();
+    const tiles = await pattern(phones[0]);
+    assert(tiles.length >= 4);
+    assert.deepEqual(await pattern(phones[1]), tiles);
+    assert.equal(await tv.locator(".tiles").count(), 0);
+    const phone = phones[0];
+    await phone.getByLabel(tiles[0], { exact: true }).click();
+    await phone.reload();
+    await phone.locator(".tiles").waitFor();
+    assert.deepEqual(await pattern(phone), [tiles[0]]);
+    for (const name of tiles.slice(1))
+      await phone.getByLabel(name, { exact: true }).click();
+    await phone.context().setOffline(true);
+    await phone.getByText("Kobler til …").waitFor();
+    await phone.getByText("Lås mønster").click();
+    await phone.getByText("Sender svar …").waitFor();
+    await phone.context().setOffline(false);
+    await phone.getByText("Svar registrert!").waitFor();
+    await tv.getByText("Vis svar").click();
+    await phone.getByText("Riktig!").waitFor();
+    await tv.locator(".tiles").waitFor();
+    assert.deepEqual(await pattern(tv), tiles);
+    await tv
+      .locator("summary")
+      .filter({ hasText: "Vertskontroller" })
+      .evaluate((el) => (el.parentElement.open = true));
+    tv.once("dialog", (d) => d.accept());
+    await tv.getByText("Tilbake til lobby").click();
+    await tv.getByText(/Spilloppsett ·/).click();
+    await tv.getByLabel("Hanois tårn").check();
+    await tv.getByText("Start spillet").click();
+    const tap = async (peg) => phone.getByLabel("Stolpe " + peg).click();
+    await tap("A");
+    await tap("C");
+    await phone.reload();
+    await phone.getByText("1 trekk", { exact: true }).waitFor();
+    await tap("A");
+    await tap("C");
+    await phone.locator(".invalid").waitFor();
+    await tap("A");
+    for (const peg of shortest(3).slice(2)) await tap(peg);
+    await phone.getByText("Løst på 7 trekk!").waitFor();
+    await phone.getByText("+3 p", { exact: true }).waitFor();
+    await tv.locator(".ranking").getByText("+3 p", { exact: true }).waitFor();
+    await tv.getByText("Vis svar").click();
+    await phone.getByText("Riktig!").waitFor();
+    await phone.getByText("Neste trekk").click();
+    await phone.getByText("1. A → C").waitFor();
+    const admin = await page("/admin");
+    await admin.addInitScript(() => {
+      Object.defineProperty(crypto, "randomUUID", { value: undefined });
+    });
+    await admin.getByPlaceholder("Brukernavn").fill("admin");
+    await admin.getByPlaceholder("Passord").fill("test-only-password");
+    await admin.getByText("Logg inn").click();
+    await admin.getByTitle("Rediger").first().click();
+    assert.match(
+      await admin.locator("input[type=url]").inputValue(),
+      /^https:/,
+    );
+    await admin.getByText("Lagre", { exact: true }).click();
+    await admin.getByText("Lagret", { exact: true }).waitFor();
+    await admin.getByRole("button", { name: "Ny", exact: true }).click();
+    await admin.locator(".editor").waitFor();
+    assert.deepEqual(errors, []);
+  },
+);
