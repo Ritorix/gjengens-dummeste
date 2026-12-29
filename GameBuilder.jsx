@@ -8,7 +8,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { estimate, schedule, stageError } from "./setup.js";
+import { estimate, schedule, stageError, questionUsage } from "./setup.js";
 import { EstimatePlayers } from "./SetupFields.jsx";
 
 const title = (index, stages) =>
@@ -25,7 +25,7 @@ function initialPlan(initial, data) {
     const blocks = [];
     for (const slot of slots) {
       if (blocks.at(-1)?.slot === slot) blocks.at(-1).count++;
-      else blocks.push({ slot, count: 1 });
+      else blocks.push({ slot, count: 1, random: initial.random !== false });
     }
     return blocks;
   }
@@ -51,6 +51,7 @@ export default function GameBuilder({ initial, data, events, save, close }) {
   const { choices } = schedule(items, draft);
   const error = stageError(stages, choices);
   const time = estimate(items, draft, players);
+  const usage = questionUsage(draft, players, choices);
   const patch = (changes) => set({ ...draft, ...changes });
   const update = (fn) => {
     const next = stages.map((row) => [...row]);
@@ -140,6 +141,7 @@ export default function GameBuilder({ initial, data, events, save, close }) {
       seconds: draft.seconds,
       explain: draft.explain,
       random: true,
+      avoidPrevious: draft.avoidPrevious !== false,
       practical: true,
       stages,
       ruleIds: selected.map((r) => r.id),
@@ -194,7 +196,20 @@ export default function GameBuilder({ initial, data, events, save, close }) {
             />{" "}
             Vis forklaring
           </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={draft.avoidPrevious !== false}
+              onChange={(e) => patch({ avoidPrevious: e.target.checked })}
+            />{" "}
+            Unngå spørsmål fra forrige spill
+          </label>
         </div>
+        <small>
+          Ved tilfeldig trekking prioriteres spørsmål som ikke ble vist i
+          forrige fullførte spill på denne skjermen. Håndplukkede spørsmål
+          beholder plassen sin.
+        </small>
         <div className="row">
           {Object.entries({
             content: "Rekkefølge",
@@ -320,6 +335,8 @@ export default function GameBuilder({ initial, data, events, save, close }) {
                       });
                     const fixed =
                       b.slot.startsWith("q:") || b.slot.startsWith("id:");
+                    const draw = b.slot === "quiz" || b.slot.startsWith("cat:");
+                    const stats = usage.get(b.slot);
                     return (
                       <div
                         className="build-block"
@@ -354,6 +371,35 @@ export default function GameBuilder({ initial, data, events, save, close }) {
                             <X />
                           </button>
                         </div>
+                        {draw && (
+                          <div className="draw-settings">
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={b.random !== false}
+                                onChange={(e) =>
+                                  change({ random: e.target.checked })
+                                }
+                              />{" "}
+                              Tilfeldig trekking
+                            </label>
+                            <small>
+                              {stats?.count ?? 0} av {choice?.items.length ?? 0}{" "}
+                              {b.slot === "quiz"
+                                ? "spørsmål totalt"
+                                : "i kategorien"}{" "}
+                              med {players}{" "}
+                              {players === 1 ? "spiller" : "spillere"}
+                            </small>
+                          </div>
+                        )}
+                        {stats && stats.count > stats.available && (
+                          <small className="repeat-warning" role="status">
+                            {fixed
+                              ? "Dette spørsmålet kommer flere ganger."
+                              : `${stats.count} spørsmål valgt, men bare ${stats.available} tilgjengelig. Enkelte spørsmål vil gjentas.`}
+                          </small>
+                        )}
                         <div className="block-tools">
                           {!fixed && (
                             <label>

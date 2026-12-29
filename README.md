@@ -51,6 +51,14 @@ Enkelte spørsmål og praktiske oppgaver har egen tidsfrist. Under **Beregn spil
 
 Ved omspill erstattes håndplukkede spørsmål med nye spørsmål fra samme kategori hvis mulig, ellers fra hele quizbanken.
 
+### Tilfeldig trekking
+
+**Tilfeldig trekking** er på som standard for hver kategori. Slå det av for å bruke rekkefølgen i spørsmålsbanken. Rekkefølgen på kategorier, praktiske oppgaver og håndplukkede spørsmål ligger fast.
+
+Spillet holder oversikt over hvilke spørsmål som er vist, også i omspill og finale. Det sparer håndplukkede spørsmål til den valgte plassen så langt det er mulig. Når en kategori er tom, starter en ny trekning. Antallet i spillbyggeren tar hensyn til hvor mange runder som spilles med valgt antall spillere, uten omspill.
+
+**Unngå spørsmål fra forrige spill** er på som standard. Ved tilfeldig trekking prioriteres spørsmål som ikke var med i forrige fullførte spill på samme vertsskjerm. Dette gjelder både **Spill igjen** og nye rom i samme nettleser så lenge det forrige rommet er lagret. Er det for få nye spørsmål, brukes gamle om igjen. Å gjenta en oppgave fra vertskontrollene gir samme oppgave.
+
 ## Poeng, omspill og finale
 
 - **Vanlige spørsmål:** Riktig svar gir 1 poeng. Feil svar eller ingen svar gir 0. På «Nærmest vinner» får alle som er like nær fasiten, poeng hvis ingen er nærmere.

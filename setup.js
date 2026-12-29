@@ -80,6 +80,49 @@ export function stageFor(config, round, final) {
   return final ? stages.at(-1) : stages[(round - 1) % (stages.length - 1)];
 }
 
+export function roundCount(config, players) {
+  if (players === 1) return soloRounds(config);
+  let rounds = 0;
+  for (let n = players; n > 2; n -= escapeCount(n)) rounds++;
+  return rounds;
+}
+
+// Only reserve questions in rounds this group will actually play.
+export function plannedStages(config, players) {
+  const rounds = roundCount(config, players);
+  return Array.from({ length: rounds + 1 }, (_, i) =>
+    stageFor(config, i + 1, i === rounds),
+  );
+}
+
+export function questionUsage(config, players, choices) {
+  const usage = new Map();
+  function add(slot, count) {
+    const choice = choices.get(slot);
+    if (!choice) return;
+    if (!usage.has(slot))
+      usage.set(slot, {
+        name: choice.name,
+        available: choice.items.length,
+        count: 0,
+      });
+    usage.get(slot).count += count;
+  }
+  let total = 0;
+  for (const block of plannedStages(config, players).flat()) {
+    if (block.slot === "task" || block.slot.startsWith("id:")) continue;
+    total += block.count;
+    if (block.slot.startsWith("cat:")) add(block.slot, block.count);
+    if (block.slot.startsWith("q:")) {
+      const q = choices.get(block.slot)?.items[0];
+      if (q) add("cat:" + q.category, block.count);
+      add(block.slot, block.count);
+    }
+  }
+  add("quiz", total);
+  return usage;
+}
+
 export function stageError(stages, choices) {
   if (!Array.isArray(stages) || stages.length < 2 || stages.length > 19)
     return "Velg 1–18 runder og en finale.";
@@ -93,6 +136,8 @@ export function stageError(stages, choices) {
         return `${label} inneholder en oppgave eller kategori som mangler eller er deaktivert.`;
       if (!Number.isInteger(b.count) || b.count < 1 || (total += b.count) > 20)
         return `${label} må ha 1–20 oppgaver.`;
+      if (b.random !== undefined && typeof b.random !== "boolean")
+        return "Ugyldig valg for tilfeldig trekking.";
       if (
         b.seconds != null &&
         (!Number.isInteger(b.seconds) || b.seconds < 3 || b.seconds > 300)
@@ -119,8 +164,7 @@ export function estimate(items, config, players) {
   };
   const duration = (slots) =>
     slots.reduce((total, s) => total + seconds(s), 20);
-  let rounds = players === 1 ? soloRounds(config) : 0;
-  for (let n = players; n > 2; n -= escapeCount(n)) rounds++;
+  const rounds = roundCount(config, players);
   if (config.stages) {
     if (stageError(config.stages, plan.choices)) return null;
     let sum = 0;

@@ -400,6 +400,9 @@ function commit(g) {
   g.rev++;
   g.updated = Date.now();
   const done = g.phase === "done" && rooms.get(g.code)?.phase !== "done";
+  if (done && rooms.has(g.code) && g.drawCounts) {
+    g.lastGame = { time: g.updated, ids: g.drawCounts.map(([id]) => id) };
+  }
   db.exec("BEGIN");
   try {
     save("room:" + g.code, g);
@@ -543,7 +546,17 @@ function action(s, a) {
       case "start": {
         check(g.phase === "lobby");
         g.setup = roomSetup(a.config ?? g.setup);
-        if (a.type === "start") start(g, content, g.setup);
+        if (a.type === "start") {
+          // Only share completed games within this TV's retained rooms.
+          for (const room of rooms.values()) {
+            if (
+              room.tv === g.tv &&
+              room.lastGame?.time > (g.lastGame?.time ?? 0)
+            )
+              g.lastGame = room.lastGame;
+          }
+          start(g, content, g.setup);
+        }
         break;
       }
       case "pause":
@@ -572,6 +585,7 @@ function action(s, a) {
       case "reset":
         return commit({
           setup: g.setup,
+          lastGame: g.lastGame,
           code: g.code,
           rev: g.rev,
           host: g.host,

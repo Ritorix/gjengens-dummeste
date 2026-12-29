@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { seed } from "../seed.js";
-import { catalog, estimate } from "../setup.js";
+import { catalog, estimate, questionUsage, schedule } from "../setup.js";
 import { replay, shortest } from "../hanoi.js";
 import {
   start,
@@ -30,6 +30,81 @@ const config = {
   explain: true,
   practical: false,
 };
+test("random category draws cycle without repeats and keep a fixed finale reserved", () => {
+  const bank = seed();
+  bank.questions = bank.questions.slice(0, 4);
+  const [fixed, ...others] = bank.questions;
+  const category = { slot: "cat:" + fixed.category, count: 3 };
+  const settings = {
+    ...config,
+    random: true,
+    ruleIds: [],
+    stages: [[category], [category], [{ slot: "q:" + fixed.id, count: 1 }]],
+  };
+  const stats = questionUsage(
+    settings,
+    1,
+    schedule(bank.questions, settings).choices,
+  );
+  assert.equal(stats.get(category.slot).count, 7);
+  assert.equal(stats.get(category.slot).available, 4);
+  const g = { players: [{ id: "a" }] };
+  start(g, bank, settings);
+  const drawn = [];
+  while (!g.final) {
+    drawn.push(g.q.id);
+    const snapshot = structuredClone(g.drawCounts);
+    ask(g, true);
+    assert.deepEqual(g.drawCounts, snapshot);
+    reveal(g, () => true);
+    next(g);
+    if (g.phase === "round") next(g);
+  }
+  for (const i of [0, 3])
+    assert.deepEqual(
+      new Set(drawn.slice(i, i + 3)),
+      new Set(others.map((q) => q.id)),
+    );
+  assert.notEqual(drawn[2], drawn[3]);
+  assert.equal(g.q.id, fixed.id);
+});
+test("wildcards respect future categories and previous game avoidance is best effort", () => {
+  const bank = seed();
+  bank.questions = bank.questions.slice(0, 5);
+  const [a, b, c, d, e] = bank.questions;
+  d.category = e.category = "Andre";
+  const settings = {
+    ...config,
+    random: true,
+    stages: [
+      [
+        { slot: "quiz", count: 1 },
+        { slot: "cat:" + a.category, count: 2 },
+      ],
+      [{ slot: "q:" + c.id, count: 1 }],
+    ],
+  };
+  const g = { players: [{ id: "a" }], lastGame: { ids: [a.id, d.id] } };
+  start(g, bank, settings);
+  assert.equal(g.q.id, e.id);
+  ask(g);
+  assert.equal(g.q.id, b.id);
+  ask(g);
+  assert.equal(g.q.id, a.id);
+  const ordered = { players: [{ id: "a" }], lastGame: g.lastGame };
+  start(ordered, bank, {
+    ...settings,
+    avoidPrevious: false,
+    stages: [
+      [{ slot: "cat:" + a.category, count: 2, random: false }],
+      settings.stages[1],
+    ],
+  });
+  assert.equal(ordered.q.id, a.id);
+  assert.deepEqual(ordered.previousIds, []);
+  ask(ordered);
+  assert.equal(ordered.q.id, b.id);
+});
 test("solo plays each round and final once without elimination or a loser", () => {
   const bank = seed();
   const block = { slot: "quiz", count: 1 };
@@ -474,6 +549,16 @@ test(
       await fetch(url + "/api/admin/content", { headers })
     ).json();
     content.presets[0] = { ...content.presets[0], ...config };
+    const preset = {
+      ...config,
+      random: true,
+      avoidPrevious: true,
+      ruleIds: [],
+      id: "replay",
+      name: "Replay",
+      categories: [content.questions[0].category],
+    };
+    content.presets.push(preset);
     assert.equal(
       (
         await fetch(url + "/api/admin/content", {
@@ -522,6 +607,31 @@ test(
     const recovered = await replacement.send("watch", code);
     assert.equal(recovered.me, game.me);
     assert.equal(recovered.mine, "12");
+
+    // Finish a short game, restart the server, then replay on the same TV.
+    const single = await host.send("create");
+    const solo = await client();
+    await host.send("watch", single.code);
+    await solo.send("watch", single.code);
+    await solo.send("join", single.code, { name: "Solo", avatar: "🐸" });
+    async function act(c, type, extra = {}) {
+      const { rev } = await c.send("watch", single.code);
+      await c.send(type, single.code, { rev, ...extra });
+      return c.send("watch", single.code);
+    }
+    const first = await act(host, "start", { config: preset });
+    await act(host, "reveal");
+    await act(host, "next");
+    const final = await act(host, "next");
+    await act(host, "reveal");
+    assert.equal((await act(host, "next")).phase, "done");
+    await restart();
+    const again = await client(tv.cookie);
+    await act(again, "reset");
+    const replayed = await act(again, "start", { config: preset });
+    assert(![first.q.text, final.q.text].includes(replayed.q.text));
+    assert(!("previousIds" in replayed));
+    assert(!("drawCounts" in replayed));
   },
 );
 test(
@@ -572,6 +682,18 @@ test(
     await builder.getByLabel("Navn på spillet").fill("Blandet");
     await builder.getByTitle("Dupliser runde").click();
     const cards = builder.locator(".stage-card");
+    const avoid = builder.getByLabel("Unngå spørsmål fra forrige spill");
+    assert(await avoid.isChecked());
+    await avoid.uncheck();
+    const random = builder.getByLabel("Tilfeldig trekking").first();
+    assert(await random.isChecked());
+    await random.uncheck();
+    await cards.last().getByLabel("Antall").fill("20");
+    await builder
+      .getByText(/Enkelte spørsmål vil gjentas/)
+      .first()
+      .waitFor();
+    await cards.last().getByLabel("Antall").fill("1");
     await builder.getByLabel("Søk i innhold").fill("minst 28 dager");
     await builder
       .locator(".pick")
@@ -590,6 +712,8 @@ test(
       .getByTitle("Rediger")
       .click();
     assert.equal(await cards.count(), 3);
+    assert.equal(await avoid.isChecked(), false);
+    assert.equal(await random.isChecked(), false);
     assert.match(
       await cards.nth(1).locator(".build-block").first().innerText(),
       /minst 28 dager/,

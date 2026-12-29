@@ -7,6 +7,7 @@ import {
   stageError,
   stageFor,
   soloRounds,
+  plannedStages,
 } from "./setup.js";
 
 export function check(ok, msg = "Ugyldig valg") {
@@ -125,6 +126,11 @@ export function validate(q) {
     );
 }
 export function validateSetup(options) {
+  check(
+    options.avoidPrevious === undefined ||
+      typeof options.avoidPrevious === "boolean",
+    "Ugyldig valg for forrige spill.",
+  );
   if (options.stages !== undefined) {
     const error = stageError(options.stages);
     check(!error, error);
@@ -169,7 +175,11 @@ export function start(g, content, options) {
   g.orders = { round, final };
   g.tasks = options.random ? shuffle(tasks) : tasks;
   g.config = options;
-  g.deck = options.random ? shuffle(quiz) : quiz;
+  // Keep the original order for blocks where random drawing is disabled.
+  g.deck = quiz;
+  g.drawCounts = [];
+  g.previousIds =
+    options.avoidPrevious === false ? [] : (g.lastGame?.ids ?? []);
   g.rules = content.rules.filter(
     (r) =>
       r.enabled &&
@@ -201,6 +211,81 @@ function newRound(g) {
   g.slots = escapeCount(n);
   ask(g);
 }
+
+// Remaining hand-picked slots take priority over random ones. For a wildcard
+// draw, also leave enough unused questions for upcoming category blocks.
+function reservations(g) {
+  const fixed = new Set(),
+    needed = new Map();
+  if (g.config.stages) {
+    const stages = plannedStages(g.config, g.players.length);
+    for (let i = g.round - 1; i < stages.length; i++) {
+      let skip = i === g.round - 1 ? g.number : 0;
+      for (const { slot, count } of stages[i]) {
+        const left = count - Math.min(count, skip);
+        skip -= count - left;
+        if (!left) continue;
+        if (slot.startsWith("q:")) fixed.add(slot.slice(2));
+        if (slot.startsWith("cat:")) {
+          const category = slot.slice(4);
+          needed.set(category, (needed.get(category) ?? 0) + left);
+        }
+      }
+    }
+  }
+  return { fixed, needed };
+}
+
+function drawQuestion(g, slot, random) {
+  // JSON-safe counters, in last-seen order, survive disconnects and restarts.
+  const counts = new Map(g.drawCounts);
+  let question;
+  if (slot.startsWith("q:")) {
+    question = g.deck.find((q) => q.id === slot.slice(2));
+  } else {
+    const { fixed, needed } = reservations(g);
+    const previous = new Set(g.previousIds);
+    const any = slot === "quiz";
+    const pool = any
+      ? g.deck
+      : g.deck.filter((q) => q.category === slot.slice(4));
+    check(pool.length, "Oppgaven finnes ikke lenger.");
+    const free = new Map();
+    for (const q of pool) {
+      if (!counts.has(q.id) && !fixed.has(q.id))
+        free.set(q.category, (free.get(q.category) ?? 0) + 1);
+    }
+    let candidates = pool;
+    // Relax a preference only when every available choice violates it.
+    function prefer(test) {
+      const subset = candidates.filter(test);
+      if (subset.length) candidates = subset;
+    }
+    prefer((q) => !fixed.has(q.id));
+    const min = candidates.reduce(
+      (n, q) => Math.min(n, counts.get(q.id) ?? 0),
+      Infinity,
+    );
+    prefer((q) => (counts.get(q.id) ?? 0) === min);
+    if (any)
+      prefer((q) => free.get(q.category) > (needed.get(q.category) ?? 0));
+    const eligible = new Set(pool.map((q) => q.id));
+    const last = [...counts.keys()].reverse().find((id) => eligible.has(id));
+    prefer((q) => q.id !== last);
+    if (random) {
+      prefer((q) => !previous.has(q.id));
+      if (!counts.size) prefer((q) => q.id !== g.previousIds?.at(-1));
+    }
+    question = candidates[random ? randomInt(candidates.length) : 0];
+  }
+  check(question, "Oppgaven finnes ikke lenger.");
+  const n = counts.get(question.id) ?? 0;
+  counts.delete(question.id);
+  counts.set(question.id, n + 1);
+  g.drawCounts = [...counts];
+  return question;
+}
+
 export function ask(g, repeat = false) {
   if (!repeat) {
     g.number++;
@@ -225,17 +310,16 @@ export function ask(g, repeat = false) {
         ? "cat:" + category
         : "quiz";
     }
-    const deck = slot === "task" || slot.startsWith("id:") ? tasks : g.deck;
-    const index = slot.startsWith("cat:")
-      ? deck.findIndex((x) => x.category === slot.slice(4))
-      : slot.startsWith("q:")
-        ? deck.findIndex((x) => x.id === slot.slice(2))
-        : slot.startsWith("id:")
-          ? deck.findIndex((x) => x.id === slot.slice(3))
-          : 0;
-    check(index >= 0 && deck.length, "Oppgaven finnes ikke lenger.");
-    const [q] = deck.splice(index, 1);
-    deck.push(q);
+    let q;
+    if (slot === "task" || slot.startsWith("id:")) {
+      const index =
+        slot === "task" ? 0 : tasks.findIndex((x) => x.id === slot.slice(3));
+      check(index >= 0 && tasks.length, "Oppgaven finnes ikke lenger.");
+      [q] = tasks.splice(index, 1);
+      tasks.push(q);
+    } else {
+      q = drawQuestion(g, slot, block?.random ?? g.config.random ?? true);
+    }
     const previous = g.q?.answer;
     g.q = {
       ...q,
