@@ -1,12 +1,29 @@
 import React from "react";
 import { estimate, schedule } from "./setup.js";
 
+const playerLabel = (n) => `${n} ${n === 1 ? "spiller" : "spillere"}`;
+
+export function EstimatePlayers({ players, change }) {
+  return (
+    <label>
+      Beregn spilletid for
+      <select value={players} onChange={(e) => change(+e.target.value)}>
+        {Array.from({ length: 20 }, (_, i) => (
+          <option key={i} value={i + 1}>
+            {playerLabel(i + 1)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function TimeEstimate({ items, config, players }) {
   const time = estimate(items, config, players);
   return (
     <span className="estimate" aria-live="polite">
       {time
-        ? `Ca. ${time.minutes} min med ${players} spillere`
+        ? `Ca. ${time.minutes} min med ${playerLabel(players)}`
         : "Sjekk innholdet i spilloppsettet"}
     </span>
   );

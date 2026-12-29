@@ -30,6 +30,47 @@ const config = {
   explain: true,
   practical: false,
 };
+test("solo plays each round and final once without elimination or a loser", () => {
+  const bank = seed();
+  const block = { slot: "quiz", count: 1 };
+  for (const stages of [undefined, [[block], [block], [block]]]) {
+    const options = { ...config, stages, ruleIds: [] };
+    const rounds = stages ? 2 : 1;
+    assert.equal(estimate(catalog(bank.questions), options, 1).rounds, rounds);
+    const g = { players: [{ id: "a", name: "Ada" }] };
+    start(g, bank, options);
+    for (let n = 1; n <= rounds + 1; n++) {
+      assert.equal(g.final, n > rounds);
+      submit(g, g.players[0], g.turn, g.q.answer);
+      reveal(g, () => true);
+      next(g);
+      assert.equal(g.players[0].score, n);
+      if (n <= rounds) {
+        assert.equal(g.phase, "round");
+        next(g);
+      }
+    }
+    assert.equal(g.phase, "done");
+    assert.equal(g.loser, undefined);
+  }
+});
+test("no players cannot start and two go straight to the final", () => {
+  const bank = seed();
+  assert.throws(() => start({ players: [] }, bank, config), /Minst én/);
+  const g = {
+    players: [
+      { id: "a", name: "Ada" },
+      { id: "b", name: "Bo" },
+    ],
+  };
+  start(g, bank, config);
+  assert.equal(g.final, true);
+  assert.equal(estimate(catalog(bank.questions), config, 2).rounds, 0);
+  submit(g, g.players[0], g.turn, g.q.answer);
+  reveal(g, () => true);
+  next(g);
+  assert.equal(g.loser, "Bo");
+});
 test("custom rounds cycle, reset scores and use a separate timed finale", () => {
   const bank = seed();
   const game = {
@@ -563,7 +604,9 @@ test(
     const initial = await time.innerText();
     assert.match(initial, /6 spillere/);
     await tv.getByText(/Spilloppsett ·/).click();
-    await tv.getByLabel("Hvor mange skal spille?").selectOption("9");
+    await tv.getByLabel("Beregn spilletid for").selectOption("1");
+    assert.match(await time.innerText(), /1 spiller$/);
+    await tv.getByLabel("Beregn spilletid for").selectOption("9");
     await tv
       .getByLabel("Velg spilloppsett")
       .selectOption({ label: "Norgesspill" });

@@ -367,6 +367,7 @@ function view(g, key) {
     duration: g.duration,
     final: g.final,
     loser: g.loser,
+    solo: g.solo,
     winners: g.winners,
     correct: show ? g.correct : [],
     finishes: q?.type === "hanoi" ? g.finishes : undefined,
@@ -402,7 +403,7 @@ function commit(g) {
   db.exec("BEGIN");
   try {
     save("room:" + g.code, g);
-    if (done)
+    if (done && !g.solo)
       db.prepare(
         "INSERT INTO history(time,code,loser,players) VALUES(?,?,?,?)",
       ).run(Date.now(), g.code, g.loser, g.players.length);

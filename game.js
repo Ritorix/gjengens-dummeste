@@ -1,7 +1,13 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { replay, shortest } from "./hanoi.js";
 
-import { schedule, escapeCount, stageError, stageFor } from "./setup.js";
+import {
+  schedule,
+  escapeCount,
+  stageError,
+  stageFor,
+  soloRounds,
+} from "./setup.js";
 
 export function check(ok, msg = "Ugyldig valg") {
   if (!ok) throw Error(msg);
@@ -148,7 +154,8 @@ export function validateSetup(options) {
   }
 }
 export function start(g, content, options) {
-  check(g.players.length >= 3, "Minst tre spillere må bli med.");
+  check(g.players.length >= 1, "Minst én spiller må bli med.");
+  g.solo = g.players.length === 1;
   validateSetup(options);
   const { quiz, tasks, round, final, choices } = schedule(
     content.questions.filter((q) => q.enabled),
@@ -183,9 +190,9 @@ function newRound(g) {
   g.number = 0;
   g.tie = null;
   g.winners = [];
-  g.players.forEach((p) => (p.score = 0));
+  if (!g.solo || g.round === 1) g.players.forEach((p) => (p.score = 0));
   const n = active(g).length;
-  g.final = n === 2;
+  g.final = g.solo ? g.round > soloRounds(g.config) : n === 2;
   if (g.config.stages) {
     g.sequence = stageFor(g.config, g.round, g.final).flatMap((b) =>
       Array(b.count).fill(b),
@@ -390,6 +397,7 @@ export function reveal(g, online) {
   g.phase = "reveal";
   g.paused = null;
   if (
+    !g.solo &&
     g.players.every((p) => answered(g, p) && !g.correct.includes(p.id)) &&
     prompt(g, "all")
   )
@@ -408,6 +416,11 @@ export function next(g) {
     (g.sequence?.length ?? (g.final ? g.config.final : g.config.count))
   )
     return ask(g);
+  if (g.solo) {
+    g.prompts = [];
+    g.phase = g.final ? "done" : "round";
+    return;
+  }
   const players = playing(g).sort((a, b) => b.score - a.score);
   const slots = g.slots - g.winners.length;
   const cutoff = players[slots - 1].score;

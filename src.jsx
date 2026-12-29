@@ -25,7 +25,7 @@ import "@fontsource/dm-sans/700.css";
 import "./style.css";
 import Admin from "./admin.jsx";
 import { Hanoi, HanoiSolution, HanoiPractice } from "./Hanoi.jsx";
-import { SetupFields, TimeEstimate } from "./SetupFields.jsx";
+import { SetupFields, TimeEstimate, EstimatePlayers } from "./SetupFields.jsx";
 import { estimate } from "./setup.js";
 
 export async function api(path, body) {
@@ -179,7 +179,7 @@ function Home({ online }) {
         )}
       </section>
       <footer>
-        <Users /> 3–20 spillere
+        <Users /> 1–20 spillere
         {config && (
           <>
             <span>•</span>
@@ -208,22 +208,13 @@ function Home({ online }) {
                 <X />
               </button>
             </div>
-            <label>
-              Hvor mange skal spille?
-              <select
-                value={players}
-                onChange={(e) => {
-                  count(+e.target.value);
-                  localStorage.plannedPlayers = e.target.value;
-                }}
-              >
-                {Array.from({ length: 18 }, (_, i) => (
-                  <option key={i} value={i + 3}>
-                    {i + 3} spillere
-                  </option>
-                ))}
-              </select>
-            </label>
+            <EstimatePlayers
+              players={players}
+              change={(n) => {
+                count(n);
+                localStorage.plannedPlayers = n;
+              }}
+            />
             <SetupFields {...opts} config={config} change={change} />
             <div className="setup-done stack">
               <TimeEstimate
@@ -342,10 +333,7 @@ function SettingsPanel({ act, g }) {
     await act("setup", { config: { id: next.id } });
     preview((current) => (current === next ? null : current));
   }
-  const players =
-    g.players.length >= 3
-      ? g.players.length
-      : Number(localStorage.plannedPlayers) || 6;
+  const players = g.players.length || Number(localStorage.plannedPlayers) || 6;
   useEffect(() => {
     if (saved)
       localStorage.gameSetup = JSON.stringify({
@@ -367,16 +355,24 @@ function SettingsPanel({ act, g }) {
         <SetupFields {...opts} config={config} change={change} />
       </details>
       <TimeEstimate items={opts.items} config={config} players={players} />
+      {g.players.length === 1 && (
+        <small>
+          Spill alene gjennom alle rundene og finalen, eller vent på flere
+          spillere.
+        </small>
+      )}
+      {g.players.length === 2 && (
+        <small>Med to spillere starter dere rett i finalen.</small>
+      )}
       <button
         disabled={
           !!pending ||
-          g.players.length < 3 ||
+          !g.players.length ||
           !estimate(opts.items, config, players)
         }
         onClick={() => act("start", { config: { id: config.id } })}
       >
-        <Play />{" "}
-        {g.players.length < 3 ? "Venter på minst 3 spillere" : "Start spillet"}
+        <Play /> {!g.players.length ? "Venter på en spiller" : "Start spillet"}
       </button>
     </div>
   );
@@ -862,15 +858,23 @@ function Game({ g, act, offset, online }) {
                     </div>
                     <img className="mascot" src="/brain.svg" />
                     <h2>
-                      {done ? "Gjengens Dummeste" : "Disse slipper unna!"}
+                      {g.solo
+                        ? done
+                          ? "Spill fullført!"
+                          : "Runde fullført!"
+                        : done
+                          ? "Gjengens Dummeste"
+                          : "Disse slipper unna!"}
                     </h2>
                     <h1 className="good">
-                      {done
-                        ? g.loser
-                        : g.players
-                            .filter((p) => g.winners.includes(p.id))
-                            .map((p) => p.name)
-                            .join(", ")}
+                      {g.solo
+                        ? `${g.players[0]?.score ?? 0} poeng`
+                        : done
+                          ? g.loser
+                          : g.players
+                              .filter((p) => g.winners.includes(p.id))
+                              .map((p) => p.name)
+                              .join(", ")}
                     </h1>
                   </>
                 )}

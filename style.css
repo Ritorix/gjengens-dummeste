@@ -708,6 +708,7 @@ footer span,
   text-align: left;
 }
 .builder-footer select {
+  display: block;
   width: auto;
 }
 .builder-footer [role="alert"] {

@@ -1,7 +1,8 @@
 // Shared by the browser and the server. No answers are needed to plan a game.
 export const isTask = (q) => q.type === "hanoi" || q.type === "grid";
 export const escapeCount = (n) =>
-  n === 2 ? 1 : Math.min(n - 2, Math.max(1, Math.floor(n / 4)));
+  n === 1 ? 0 : n === 2 ? 1 : Math.min(n - 2, Math.max(1, Math.floor(n / 4)));
+export const soloRounds = (config) => (config.stages?.length ?? 2) - 1;
 export const selected = (ids, id) => !ids?.length || ids.includes(id);
 export const taskName = (q) =>
   q.type === "grid"
@@ -118,7 +119,7 @@ export function estimate(items, config, players) {
   };
   const duration = (slots) =>
     slots.reduce((total, s) => total + seconds(s), 20);
-  let rounds = 0;
+  let rounds = players === 1 ? soloRounds(config) : 0;
   for (let n = players; n > 2; n -= escapeCount(n)) rounds++;
   if (config.stages) {
     if (stageError(config.stages, plan.choices)) return null;

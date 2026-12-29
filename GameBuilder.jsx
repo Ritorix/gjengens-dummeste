@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { estimate, schedule, stageError } from "./setup.js";
+import { EstimatePlayers } from "./SetupFields.jsx";
 
 const title = (index, stages) =>
   index === stages.length - 1 ? "Finale" : `Runde ${index + 1}`;
@@ -491,21 +492,14 @@ export default function GameBuilder({ initial, data, events, save, close }) {
               <small role="alert">{error}</small>
             ) : (
               <small>
-                Ca. {time?.minutes} min med {time?.rounds} runder + finale
+                Ca. {time?.minutes} min ·{" "}
+                {time?.rounds
+                  ? `${time.rounds} ${time.rounds === 1 ? "runde" : "runder"} + finale`
+                  : "kun finale"}
               </small>
             )}
           </div>
-          <select
-            aria-label="Spillere for tidsanslag"
-            value={players}
-            onChange={(e) => choosePlayers(+e.target.value)}
-          >
-            {Array.from({ length: 18 }, (_, i) => (
-              <option key={i} value={i + 3}>
-                {i + 3} spillere
-              </option>
-            ))}
-          </select>
+          <EstimatePlayers players={players} change={choosePlayers} />
           <button disabled={!!error || !draft.name.trim()}>
             Lagre spilloppsett
           </button>

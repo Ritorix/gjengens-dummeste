@@ -2,7 +2,9 @@
 
 Hvem klarer å slippe unna finalen? I hver runde blir de beste spillerne **trygge**. De to siste må duellere, og taperen får tittelen _Gjengens Dummeste_.
 
-**3–20 spillere · Én felles skjerm · Én mobil per spiller**
+**1–20 spillere · Én felles skjerm · Én mobil per spiller**
+
+Spiller du alene, spiller du alle rundene og finalen én gang og samler poeng. Solospill registreres ikke i taperhistorikken. Med to spillere går dere rett til finalen.
 
 Dere spiller i nettleseren. Ingen trenger å laste ned en app eller opprette en konto. Én person er vert og styrer spillet. Verten kan også delta.
 
@@ -22,7 +24,7 @@ Har du blitt **trygg**? Da slipper du finalen. Du kan fortsatt spille for moro s
 1. Trykk **Opprett spill på TV**. La QR-koden stå på skjermen mens alle blir med.
 2. Vil du spille selv? Bli med fra din egen mobil. Trykk på tannhjulet ved siden av navnet ditt på TV-en for å styre spillet fra mobilen.
 3. Åpne **Spilloppsett** og velg et lagret spill. Første gang anbefaler vi **Standard**.
-4. Trykk **Start spillet** når alle er med. Dere må være minst tre.
+4. Trykk **Start spillet** når alle er med. Én spiller er nok.
 5. Vent til alle har svart eller tiden er ute. **Vis svar** avslutter spørsmålet med én gang. Trykk **Fortsett** når alle har sett fasiten og eventuelle straffer.
 
 Etter finalen kan du velge **Spill igjen**. Da kommer de samme spillerne tilbake til venterommet med blanke poengsummer.
@@ -37,7 +39,7 @@ Dette er innstillingene som følger med spillet. Verten kan velge mellom dem fø
 | Standard    |                  5 |        15 sek. |                  5 |
 | Hyttetur    |                  7 |        20 sek. |                  5 |
 
-Enkelte spørsmål og praktiske oppgaver har egen tidsfrist. Trykk **Spilloppsett** på forsiden og velg hvor mange dere regner med å bli. Tidsanslaget bruker antall runder, spørsmål, svartider og tid til fasit og straffer. Det tar utgangspunkt i seks spillere. Når minst tre har meldt seg på, bruker venterommet det faktiske antallet. Omspill og lange pauser kan gjøre at spillet varer lenger.
+Enkelte spørsmål og praktiske oppgaver har egen tidsfrist. Under **Beregn spilletid for** kan du velge hvor mange dere regner med å bli. Valget påvirker bare tidsanslaget. Fra første påmelding bruker venterommet det faktiske antallet. Omspill og lange pauser kan gjøre at spillet varer lenger.
 
 ### Bygg et spill
 
