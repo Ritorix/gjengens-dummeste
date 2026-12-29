@@ -131,12 +131,13 @@ test("random grid is shared, repeatable and scored only after preview", () => {
     assert.notEqual(g.q.answer, answer);
   }
 });
-test("wrong answers get challenges even after escape or a group cooldown", () => {
+test("a group challenge never blocks the next challenge, even after escape", () => {
   const g = {
     players: ["a", "b", "c"].map((id) => ({ id, name: id, skip: true })),
   };
   const content = seed();
   content.rules = content.rules.filter((r) => r.drink);
+  content.rules.find((r) => r.event === "wrong").text = "{player}: Mim et dyr.";
   start(g, content, { ...config, party: false });
   const wrong = () => g.q.options.find((x) => x !== g.q.answer);
   for (const p of g.players) submit(g, p, g.turn, wrong());
@@ -152,7 +153,7 @@ test("wrong answers get challenges even after escape or a group cooldown", () =>
     g.prompts.map((r) => r.id),
     ["a", "c"],
   );
-  assert(g.prompts.every((r) => r.text.includes("vits")));
+  assert.deepEqual(g.prompts.map((r) => r.text), ["a: Mim et dyr.", "c: Mim et dyr."]);
 });
 async function dockerServer(t) {
   const listener = createServer().listen(0, "127.0.0.1");

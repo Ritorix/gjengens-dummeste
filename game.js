@@ -144,7 +144,6 @@ export function start(g, content, options) {
   g.players.forEach((p) => {
     p.safe = false;
     p.total = 0;
-    p.lastDrink = 0;
   });
   g.round = 0;
   newRound(g);
@@ -257,11 +256,7 @@ export function undoReveal(g) {
     }
 }
 function prompt(g, event, p) {
-  const people = p ? [p] : g.players;
-  const cooldown = people.some((x) => Date.now() - x.lastDrink < 300000);
-  const rules = g.rules.filter(
-    (r) => r.event === event && !(r.drink && cooldown),
-  );
+  const rules = g.rules.filter((r) => r.event === event);
   const override = event === "wrong" && rules.find((r) => r.id === g.q.rule);
   const matches = rules.filter(
     (r) =>
@@ -280,9 +275,6 @@ function prompt(g, event, p) {
         }
       : null);
   if (!r) return false;
-  if (r.drink) {
-    people.forEach((x) => (x.lastDrink = Date.now()));
-  }
   const vars = {
     player: p?.name || "Alle",
     round: g.round,

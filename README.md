@@ -181,7 +181,7 @@ Startinnholdet er 160 norske spørsmål, fire mønsteroppgaver og Hanois tårn. 
 
 Serveren kontrollerer trekkene i Hanois tårn og rangerer gyldige løsninger i mottaksrekkefølge. Nettverksforsinkelse teller med i tiden, pauser trekkes fra. Bare spillere som konkurrerer i den aktuelle oppgaven, får plassering.
 
-Merk drikkeoppgaver i admin slik at de omfattes av fem minutters pause mellom drikkeoppgaver og kan filtreres bort. Hvis ingen regel passer ved feil svar eller tidsavbrudd, er standardoppgaven å fortelle en vits.
+Hvis ingen regel passer ved feil svar eller tidsavbrudd, er standardoppgaven å fortelle en vits.
 
 ### Kubernetes
 

@@ -385,11 +385,6 @@ function Editor({ tab, data, initial, close, save }) {
             {tab === "rules" ? (
               <>
                 {select("event", "Hendelse", events)}
-                {!data.hideDrinkOption &&
-                  flag(
-                    "drink",
-                    "Drikkeoppgave (minst fem minutter mellom hver)",
-                  )}
                 {input("text", "Tekst", "text", { required: true })}
                 <small>
                   {"{player} · {round} · {category} · {answer} · {winner}"}
