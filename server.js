@@ -174,6 +174,7 @@ app.post("/api/logout", async (req, res) => {
 });
 app.get("/api/admin/content", async () => ({
   ...content,
+  hideDrinkOption: process.env.HIDE_DRINK_OPTION === "true",
   users: Object.keys(admins),
   history: db.prepare("SELECT * FROM history ORDER BY id DESC LIMIT 200").all(),
 }));
