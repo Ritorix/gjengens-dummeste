@@ -252,6 +252,37 @@ nav {
 footer {
   justify-content: center;
   font-size: 0.9rem;
+  flex-wrap: wrap;
+}
+.estimate {
+  display: block;
+  color: var(--lime);
+  font-weight: 700;
+  text-align: center;
+}
+.setup-dialog {
+  max-height: calc(100dvh - 34px);
+  overflow: auto;
+}
+.setup-done {
+  position: sticky;
+  bottom: -28px;
+  background: #271d40;
+  padding: 14px 0 24px;
+  border-top: 1px solid var(--line);
+}
+.home .panel .plain {
+  color: var(--muted);
+  font-size: 0.91rem;
+  min-height: 30px;
+}
+@media (max-width: 425px) {
+  footer span:first-of-type {
+    display: none;
+  }
+  footer .estimate {
+    width: 100%;
+  }
 }
 footer span,
 .good,
@@ -537,6 +568,178 @@ footer span,
 }
 .overlay > .editor {
   width: min(100%, 720px);
+}
+.overlay > .builder {
+  width: min(100%, 1120px);
+  padding-bottom: 0;
+}
+.builder-settings,
+.builder-footer,
+.block-tools {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.builder-settings label:first-child,
+.builder-footer div,
+.build-block b,
+.stage-card > .row button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.builder-settings label:first-child {
+  min-width: min(100%, 220px);
+}
+.builder-settings input[type="number"] {
+  max-width: 100px;
+  display: block;
+}
+.build-columns:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: 24px;
+}
+.builder .library {
+  position: sticky;
+  top: 0;
+  max-height: calc(100svh - 140px);
+  overflow: auto;
+  padding: 6px;
+  gap: 12px;
+}
+.library summary {
+  color: var(--lime);
+  padding: 10px 0;
+}
+.builder .pick {
+  justify-content: flex-start;
+  text-align: left;
+  cursor: grab;
+  font-size: 0.93rem;
+  width: 100%;
+}
+.pick span {
+  flex: 1;
+}
+.builder svg {
+  flex-shrink: 0;
+}
+.pick:hover,
+.build-block {
+  background: #39295a;
+}
+.stage-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px;
+  background: #19112f;
+  min-width: 0;
+}
+.stage-card.current {
+  border-color: var(--lime);
+}
+.stage-card button[aria-pressed="true"],
+.pick svg {
+  color: var(--lime);
+}
+.stage-card > .row button:first-child {
+  justify-content: flex-start;
+}
+.empty-stage {
+  width: 100%;
+  background: none;
+  box-shadow: none;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.build-block {
+  padding: 8px 12px 12px;
+  border-radius: 12px;
+  margin-top: 8px;
+  cursor: grab;
+}
+.block-tools {
+  align-items: end;
+  gap: 6px;
+}
+.block-tools label {
+  font-size: 0.8rem;
+}
+.block-tools input,
+.block-tools select {
+  display: block;
+  min-height: 38px;
+  padding: 6px;
+  border-radius: 8px;
+}
+.block-tools input {
+  width: 65px;
+}
+.block-tools label:has(select) {
+  flex: 1;
+  min-width: 95px;
+}
+.rule-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+}
+.rule-list .stage-card {
+  padding: 18px;
+}
+.rule-list small,
+.builder-footer small {
+  display: block;
+}
+.rule-list label {
+  cursor: pointer;
+  color: white;
+}
+.builder-footer {
+  position: sticky;
+  bottom: -16px;
+  background: #221939;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding: 14px 0;
+  text-align: left;
+}
+.builder-footer select {
+  width: auto;
+}
+.builder-footer [role="alert"] {
+  color: #ffb0c6;
+}
+@media (max-width: 850px) {
+  .build-columns:not([hidden]) {
+    grid-template-columns: 1fr;
+  }
+  .builder .library {
+    position: static;
+    max-height: 44svh;
+  }
+  .builder-footer {
+    font-size: 0.85rem;
+    gap: 6px;
+  }
+  .builder-footer div {
+    flex-basis: 100%;
+  }
+  .builder-footer select,
+  .builder-footer button {
+    padding: 6px;
+    min-height: 42px;
+    flex: 1;
+  }
+  .builder .row {
+    gap: 4px;
+  }
+  .builder .row button {
+    padding: 6px;
+  }
 }
 @media (max-width: 780px) {
   .stage {

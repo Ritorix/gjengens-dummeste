@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { replay, shortest } from "./hanoi.js";
 
-const isTask = (q) => q.type === "hanoi" || q.type === "grid";
+import { schedule, escapeCount, stageError, stageFor } from "./setup.js";
 
 export function check(ok, msg = "Ugyldig valg") {
   if (!ok) throw Error(msg);
@@ -118,33 +118,62 @@ export function validate(q) {
       "Velg 3–300 sekunder.",
     );
 }
-export function start(g, content, options) {
-  check(g.players.length >= 3, "Minst tre spillere må bli med.");
+export function validateSetup(options) {
+  if (options.stages !== undefined) {
+    const error = stageError(options.stages);
+    check(!error, error);
+  }
   for (const key of ["count", "seconds", "final"])
     check(
       Number.isInteger(options[key]) &&
         options[key] >= (key === "seconds" ? 3 : 1) &&
         options[key] <= (key === "seconds" ? 300 : 20),
     );
-  const pool = content.questions.filter(
-    (q) =>
-      q.enabled && (!options.packs?.length || options.packs.includes(q.pack)),
+  for (const key of [
+    "packs",
+    "categories",
+    "taskIds",
+    "ruleIds",
+    "roundOrder",
+    "finalOrder",
+  ]) {
+    const list = options[key];
+    check(
+      list === undefined ||
+        (Array.isArray(list) &&
+          list.every((v) => typeof v === "string") &&
+          list.length <= (key.endsWith("Order") ? 20 : 500)),
+      "Ugyldig spilloppsett.",
+    );
+  }
+}
+export function start(g, content, options) {
+  check(g.players.length >= 3, "Minst tre spillere må bli med.");
+  validateSetup(options);
+  const { quiz, tasks, round, final, choices } = schedule(
+    content.questions.filter((q) => q.enabled),
+    options,
   );
-  const list = pool.filter((q) => !isTask(q));
-  const tasks = options.practical ? pool.filter(isTask) : [];
+  check(quiz.length || tasks.length, "Ingen aktive spørsmål.");
+  if (options.stages) {
+    const error = stageError(options.stages, choices);
+    check(!error, error);
+  }
+  g.orders = { round, final };
   g.tasks = options.random ? shuffle(tasks) : tasks;
-  if (!list.length) list.push(...g.tasks);
-  check(list.length, "Ingen aktive spørsmål.");
   g.config = options;
-  g.deck = options.random ? shuffle(list) : list;
+  g.deck = options.random ? shuffle(quiz) : quiz;
   g.rules = content.rules.filter(
-    (r) => r.enabled && (!options.social || !r.drink),
+    (r) =>
+      r.enabled &&
+      (options.ruleIds
+        ? options.ruleIds.includes(r.id)
+        : !options.social || !r.drink),
   );
   g.cursor = 0;
   g.players.forEach((p) => {
     p.safe = false;
     p.total = 0;
-    p.lastDrink = 0;
   });
   g.round = 0;
   newRound(g);
@@ -157,24 +186,54 @@ function newRound(g) {
   g.players.forEach((p) => (p.score = 0));
   const n = active(g).length;
   g.final = n === 2;
-  g.slots = g.final ? 1 : Math.min(n - 2, Math.max(1, Math.floor(n / 4)));
+  if (g.config.stages) {
+    g.sequence = stageFor(g.config, g.round, g.final).flatMap((b) =>
+      Array(b.count).fill(b),
+    );
+  }
+  g.slots = escapeCount(n);
   ask(g);
 }
 export function ask(g, repeat = false) {
   if (!repeat) {
     g.number++;
-    const tasks = g.tasks ?? g.grids; // rooms saved before multiple task types
-    const practical =
-      tasks?.length &&
-      g.number === (g.final ? g.config.final : g.config.count) &&
-      !g.tie &&
-      !isTask(g.deck[0]);
-    const q = practical
-      ? tasks[(g.round - 1) % tasks.length]
-      : g.deck[g.cursor++ % g.deck.length];
+    // Older saved games have the original deck and no explicit slot order.
+    const tasks = g.tasks ?? g.grids ?? [];
+    const order = g.final ? g.orders?.final : g.orders?.round;
+    const fallback =
+      !g.deck.length ||
+      (!order &&
+        tasks.length &&
+        g.number === (g.final ? g.config.final : g.config.count))
+        ? "task"
+        : "quiz";
+    const block = g.sequence?.[(g.number - 1) % g.sequence.length];
+    let slot = block?.slot ?? order?.[g.number - 1] ?? fallback;
+    // A revealed hand-picked answer must not decide the tie on every retry.
+    if (g.tie && slot.startsWith("q:")) {
+      const category = g.deck.find((q) => q.id === slot.slice(2))?.category;
+      slot = g.deck.some(
+        (q) => q.category === category && q.id !== slot.slice(2),
+      )
+        ? "cat:" + category
+        : "quiz";
+    }
+    const deck = slot === "task" || slot.startsWith("id:") ? tasks : g.deck;
+    const index = slot.startsWith("cat:")
+      ? deck.findIndex((x) => x.category === slot.slice(4))
+      : slot.startsWith("q:")
+        ? deck.findIndex((x) => x.id === slot.slice(2))
+        : slot.startsWith("id:")
+          ? deck.findIndex((x) => x.id === slot.slice(3))
+          : 0;
+    check(index >= 0 && deck.length, "Oppgaven finnes ikke lenger.");
+    const [q] = deck.splice(index, 1);
+    deck.push(q);
     const previous = g.q?.answer;
     g.q = {
       ...q,
+      seconds: block?.seconds ?? q.seconds,
+      ordered: q.type === "order" ? q.options : undefined,
       options: q.shuffle || q.type === "order" ? shuffle(q.options) : q.options,
     };
     if (q.type === "hanoi") g.q.answer = shortest(q.disks);
@@ -257,11 +316,7 @@ export function undoReveal(g) {
     }
 }
 function prompt(g, event, p) {
-  const people = p ? [p] : g.players;
-  const cooldown = people.some((x) => Date.now() - x.lastDrink < 300000);
-  const rules = g.rules.filter(
-    (r) => r.event === event && !(r.drink && cooldown),
-  );
+  const rules = g.rules.filter((r) => r.event === event);
   const override = event === "wrong" && rules.find((r) => r.id === g.q.rule);
   const matches = rules.filter(
     (r) =>
@@ -273,16 +328,13 @@ function prompt(g, event, p) {
     shuffle(matches).sort(
       (a, b) => !!b.category + !!b.round - (!!a.category + !!a.round),
     )[0] ||
-    (["wrong", "timeout"].includes(event)
+    (!g.config.ruleIds && ["wrong", "timeout"].includes(event)
       ? {
           display: "both",
           text: "{player}: Fortell en vits.",
         }
       : null);
   if (!r) return false;
-  if (r.drink) {
-    people.forEach((x) => (x.lastDrink = Date.now()));
-  }
   const vars = {
     player: p?.name || "Alle",
     round: g.round,
@@ -321,7 +373,9 @@ export function reveal(g, online) {
             ? diff(p) <= (q.tolerance || 0)
             : q.type === "order"
               ? value ===
-                JSON.stringify(g.deck[(g.cursor - 1) % g.deck.length].options)
+                JSON.stringify(
+                  q.ordered ?? g.deck[(g.cursor - 1) % g.deck.length].options,
+                )
               : q.type === "text"
                 ? q.answer
                     .split(";")
@@ -349,7 +403,11 @@ export function reveal(g, online) {
 export function next(g) {
   if (g.phase === "round") return newRound(g);
   check(g.phase === "reveal");
-  if (g.number < (g.final ? g.config.final : g.config.count)) return ask(g);
+  if (
+    g.number <
+    (g.sequence?.length ?? (g.final ? g.config.final : g.config.count))
+  )
+    return ask(g);
   const players = playing(g).sort((a, b) => b.score - a.score);
   const slots = g.slots - g.winners.length;
   const cutoff = players[slots - 1].score;

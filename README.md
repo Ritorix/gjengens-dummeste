@@ -21,7 +21,7 @@ Har du blitt **trygg**? Da slipper du finalen. Du kan fortsatt spille for moro s
 
 1. Trykk **Opprett spill på TV**. La QR-koden stå på skjermen mens alle blir med.
 2. Vil du spille selv? Bli med fra din egen mobil. Trykk på tannhjulet ved siden av navnet ditt på TV-en for å styre spillet fra mobilen.
-3. Åpne **Spilloppsett**. Første gang anbefaler vi **Standard**. La alle pakkene stå uavkrysset for å få med både quiz og praktiske oppgaver.
+3. Åpne **Spilloppsett** og velg et lagret spill. Første gang anbefaler vi **Standard**.
 4. Trykk **Start spillet** når alle er med. Dere må være minst tre.
 5. Vent til alle har svart eller tiden er ute. **Vis svar** avslutter spørsmålet med én gang. Trykk **Fortsett** når alle har sett fasiten og eventuelle straffer.
 
@@ -37,7 +37,17 @@ Dette er innstillingene som følger med spillet. Verten kan velge mellom dem fø
 | Standard    |                  5 |        15 sek. |                  5 |
 | Hyttetur    |                  7 |        20 sek. |                  5 |
 
-Enkelte spørsmål og praktiske oppgaver har egen tidsfrist. Når praktiske oppgaver er slått på og dere har valgt både quiz og praktiske pakker, er den siste oppgaven i hver runde praktisk. Den teller med i antallet over.
+Enkelte spørsmål og praktiske oppgaver har egen tidsfrist. Trykk **Spilloppsett** på forsiden og velg hvor mange dere regner med å bli. Tidsanslaget bruker antall runder, spørsmål, svartider og tid til fasit og straffer. Det tar utgangspunkt i seks spillere. Når minst tre har meldt seg på, bruker venterommet det faktiske antallet. Omspill og lange pauser kan gjøre at spillet varer lenger.
+
+### Bygg et spill
+
+1. Gå til **Admin → Spilloppsett → Opprett spilloppsett**, eller dupliser et spill. Gi det et navn og velg standard svartid.
+2. Velg en runde under **Legg til i**. Trykk på kategorier, praktiske oppgaver eller enkeltspørsmål. Du kan søke på spørsmålet. For en kategori velger du hvor mange spørsmål som trekkes. Når alle spørsmålene er brukt, kan de komme igjen.
+3. Dra innholdet i riktig rekkefølge eller bruk pilene og **Flytt til**. Skriv inn antall sekunder for å overstyre svartiden. Et tomt felt bruker oppgavens egen tid eller spillets standard.
+4. Legg til eller dupliser runder og fyll ut finalen. Hver runde må ha 1–20 oppgaver. Spillet går til finalen når to spillere gjenstår. Trengs det flere runder, begynner spillet på første runde igjen.
+5. Velg **Straffer**, kryss av for ønskede oppgaver per hendelse og trykk **Lagre spilloppsett**. Vertene kan velge spillet på forsiden og i venterommet.
+
+Ved omspill erstattes håndplukkede spørsmål med nye spørsmål fra samme kategori hvis mulig, ellers fra hele quizbanken.
 
 ## Poeng, omspill og finale
 
@@ -50,7 +60,7 @@ Enkelte spørsmål og praktiske oppgaver har egen tidsfrist. Når praktiske oppg
 
 ## Praktiske oppgaver
 
-Vil dere bare spille én type oppgave? I **Spilloppsett** velger du kun den aktuelle pakken og lar **Praktisk oppgave sist i hver runde** stå på.
+Vil dere bare spille én type oppgave? Legg inn den samme oppgaven i runden og finalen.
 
 ### Fingerferdig – husk mønsteret
 
@@ -78,9 +88,7 @@ Førsteplassen gir like mange poeng som det er spillere igjen i konkurransen, me
 
 ## Straffer
 
-Alle som svarer feil, får en straff. Det gjelder også spillere som er trygge. Hvis alle svarer feil, kan hele gjengen få én fellesstraff. Følg med på mobilen og TV-en for å se hvem som skal fortelle en vits, mime et dyr eller holde en tale.
-
-**Vil dere spille uten drikkeoppgaver?** Kryss av for **Bare oppgaver uten drikke** i **Spilloppsett**. Ellers velger alle selv hva de drikker. Vann fungerer fint.
+Spillet trekker blant valgte straffer for hver hendelse. Ingen kryss betyr ingen straff. Også trygge spillere kan få en oppgave. Hvis alle svarer feil, kan hele gjengen få én fellesstraff. Åpne og lagre eldre oppsett i spillbyggeren for å velge straffene selv.
 
 ## Hvis noe går galt underveis
 
@@ -97,9 +105,9 @@ Alle som svarer feil, får en straff. Det gjelder også spillere som er trygge. 
 
 Den som har fått administratortilgang, kan velge **Admin** på forsiden. Du trenger ikke administratortilgang for å være vert.
 
-- **Spørsmål:** Velg **Ny**, skriv spørsmålet, legg inn svar og merk fasiten. Legg ved en lenke til kilden. Skriv et nytt pakkenavn hvis dere vil samle egne spørsmål til for eksempel en hyttetur.
+- **Spørsmål:** Velg **Ny**, skriv spørsmålet, legg inn svar og merk fasiten. Legg ved en lenke til kilden. Skriv et nytt kategorinavn for å opprette en kategori.
 - **Straffer:** Velg når straffen skal dukke opp, hva den skal si, og om den skal vises på mobilen, TV-en eller begge. Skriv for eksempel `{player} skal mime et dyr`, så setter spillet inn riktig navn.
-- **Spilloppsett:** Endre antall spørsmål, svartid og lengden på finalen. For å endre antall skiver, tid eller poeng per plassering i **Hanois tårn**, rediger selve oppgaven under **Spørsmål**.
+- **Praktiske oppgaver:** Her kan du blant annet endre antall skiver, tid og poeng per plassering i **Hanois tårn**.
 
 Lagre før dere starter spillet. Endringer påvirker ikke en kamp som allerede er i gang.
 
@@ -181,7 +189,7 @@ Startinnholdet er 160 norske spørsmål, fire mønsteroppgaver og Hanois tårn. 
 
 Serveren kontrollerer trekkene i Hanois tårn og rangerer gyldige løsninger i mottaksrekkefølge. Nettverksforsinkelse teller med i tiden, pauser trekkes fra. Bare spillere som konkurrerer i den aktuelle oppgaven, får plassering.
 
-Merk drikkeoppgaver i admin slik at de omfattes av fem minutters pause mellom drikkeoppgaver og kan filtreres bort. Hvis ingen regel passer ved feil svar eller tidsavbrudd, er standardoppgaven å fortelle en vits.
+I eldre oppsett uten lagret straffevalg er standardoppgaven ved feil svar eller tidsavbrudd å fortelle en vits.
 
 ### Kubernetes
 

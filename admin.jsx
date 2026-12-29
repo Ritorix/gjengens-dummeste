@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./src.jsx";
+import GameBuilder from "./GameBuilder.jsx";
+import { catalog, estimate, isTask } from "./setup.js";
 import { Hanoi } from "./Hanoi.jsx";
 import { hanoiDefaults } from "./hanoi.js";
 import {
@@ -38,7 +40,8 @@ const events = {
 };
 const tabs = {
   questions: "Spørsmål",
-  packs: "Pakker og kategorier",
+  categories: "Kategorier",
+  tasks: "Praktiske oppgaver",
   rules: "Straffer",
   presets: "Spilloppsett",
   history: "Historikk",
@@ -61,12 +64,15 @@ const blank = {
   rules: { name: "", event: "wrong", text: "", display: "both", enabled: true },
   presets: {
     name: "",
+    stages: [[], []],
+    ruleIds: [],
     seconds: 15,
     count: 5,
     final: 5,
     social: false,
     explain: true,
     random: true,
+    practical: true,
   },
 };
 function download(data) {
@@ -209,19 +215,17 @@ function Editor({ tab, data, initial, close, save }) {
                 Middels: "Middels",
                 Vanskelig: "Vanskelig",
               })}
-              {["pack", "category"].map((k) => (
-                <div key={k}>
-                  {input(k, k === "pack" ? "Pakke" : "Kategori", "text", {
-                    list: k,
-                    required: true,
-                  })}
-                  <datalist id={k}>
-                    {unique(data.questions, k).map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </datalist>
-                </div>
-              ))}
+              <div>
+                {input("category", "Kategori", "text", {
+                  list: "category",
+                  required: true,
+                })}
+                <datalist id="category">
+                  {unique(data.questions, "category").map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </datalist>
+              </div>
             </div>
             {x.type === "hanoi" ? (
               <>
@@ -382,13 +386,9 @@ function Editor({ tab, data, initial, close, save }) {
         ) : (
           <>
             {input("name", "Navn", "text", { required: true })}
-            {tab === "rules" ? (
+            {tab === "rules" && (
               <>
                 {select("event", "Hendelse", events)}
-                {flag(
-                  "drink",
-                  "Drikkeoppgave (minst fem minutter mellom hver)",
-                )}
                 {input("text", "Tekst", "text", { required: true })}
                 <small>
                   {"{player} · {round} · {category} · {answer} · {winner}"}
@@ -402,29 +402,10 @@ function Editor({ tab, data, initial, close, save }) {
                 })}
                 <p>{x.text.replaceAll("{player}", "Emil")}</p>
               </>
-            ) : (
-              <>
-                {input("count", "Spørsmål per runde", "number", {
-                  min: 1,
-                  max: 20,
-                })}
-                {input("final", "Finalespørsmål", "number", {
-                  min: 1,
-                  max: 20,
-                })}
-                {input("seconds", "Sekunder per spørsmål", "number", {
-                  min: 3,
-                  max: 300,
-                })}
-                {flag("practical", "Avslutt runden med en praktisk oppgave")}
-                {flag("social", "Bare oppgaver uten drikke")}
-                {flag("explain", "Vis forklaring")}
-                {flag("random", "Tilfeldige spørsmål")}
-              </>
             )}
           </>
         )}
-        {tab !== "presets" && flag("enabled", "Aktiv")}
+        {flag("enabled", "Aktiv")}
         <button>Lagre</button>
       </form>
     </div>
@@ -496,11 +477,34 @@ export default function Admin({ session }) {
       ev.target.value = "";
     }
   }
-  const list = data[tab] || [];
+  const key = tab === "tasks" ? "questions" : tab;
+  const list = data[key] || [];
+  const items = catalog(data.questions);
+  const EditForm = tab === "presets" ? GameBuilder : Editor;
+  function rename(name) {
+    const value = prompt("Nytt kategorinavn", name)?.trim();
+    if (!value || value === name) return;
+    const update = (x) => (x.category === name ? { ...x, category: value } : x);
+    const slot = (s) => (s === "cat:" + name ? "cat:" + value : s);
+    store({
+      questions: data.questions.map(update),
+      rules: data.rules.map(update),
+      presets: data.presets.map((p) => ({
+        ...p,
+        categories: p.categories?.map((c) => (c === name ? value : c)),
+        roundOrder: p.roundOrder?.map(slot),
+        finalOrder: p.finalOrder?.map(slot),
+        stages: p.stages?.map((row) =>
+          row.map((b) => ({ ...b, slot: slot(b.slot) })),
+        ),
+      })),
+    });
+  }
   const visible = list.filter(
     (x) =>
+      (key !== "questions" || isTask(x) === (tab === "tasks")) &&
       (!filter || x.category === filter) &&
-      [x.name, x.text, x.answer, x.pack, x.category]
+      [x.name, x.text, x.answer, x.category]
         .join(" ")
         .toLowerCase()
         .includes(query.toLowerCase()),
@@ -595,38 +599,40 @@ export default function Admin({ session }) {
               </div>
             ))}
           </>
-        ) : tab === "packs" ? (
+        ) : tab === "categories" ? (
           <>
             <p>
-              Opprett pakker og kategorier ved å skrive inn nye navn i
-              spørsmålseditoren.
+              Velg en kategori for å åpne spørsmålene. Lag en ny kategori ved å
+              skrive inn navnet når du oppretter et spørsmål.
             </p>
-            {["pack", "category"].map((key) => (
-              <section key={key}>
-                <h3>{key === "pack" ? "Pakker" : "Kategorier"}</h3>
-                {unique(data.questions, key).map((name) => (
-                  <div key={name} className="player">
-                    <b>
-                      {name} ·{" "}
-                      {data.questions.filter((x) => x[key] === name).length}
-                    </b>
-                    <button
-                      className="plain"
-                      onClick={() => {
-                        const val = prompt("Nytt navn", name);
-                        if (val)
-                          store({
-                            questions: data.questions.map((x) =>
-                              x[key] === name ? { ...x, [key]: val } : x,
-                            ),
-                          });
-                      }}
-                    >
-                      <Pencil />
-                    </button>
-                  </div>
-                ))}
-              </section>
+            {unique(
+              data.questions.filter((x) => !isTask(x)),
+              "category",
+            ).map((name) => (
+              <div key={name} className="player">
+                <button
+                  className="plain"
+                  onClick={() => {
+                    t("questions");
+                    f(name);
+                    history.replaceState(null, "", "/admin/questions");
+                  }}
+                >
+                  {name} ·{" "}
+                  {
+                    data.questions.filter(
+                      (x) => !isTask(x) && x.category === name,
+                    ).length
+                  }
+                </button>
+                <button
+                  className="plain"
+                  title="Endre kategorinavn"
+                  onClick={() => rename(name)}
+                >
+                  <Pencil />
+                </button>
+              </div>
             ))}
           </>
         ) : (
@@ -635,8 +641,19 @@ export default function Admin({ session }) {
               <h3>
                 {tabs[tab]} · {visible.length}
               </h3>
-              <button onClick={() => e({ ...blank[tab], id: contentId() })}>
-                <Plus /> Ny
+              <button
+                onClick={() =>
+                  e({
+                    ...blank[key],
+                    id: contentId(),
+                    ...(filter ? { category: filter } : {}),
+                    ...(tab === "tasks"
+                      ? { ...hanoiDefaults, category: "Praktisk oppgave" }
+                      : {}),
+                  })
+                }
+              >
+                <Plus /> {tab === "presets" ? "Opprett spilloppsett" : "Ny"}
               </button>
             </div>
             <div className="row">
@@ -651,7 +668,10 @@ export default function Admin({ session }) {
               <>
                 <select value={filter} onChange={(ev) => f(ev.target.value)}>
                   <option value="">Alle kategorier</option>
-                  {unique(list, "category").map((x) => (
+                  {unique(
+                    list.filter((x) => !isTask(x)),
+                    "category",
+                  ).map((x) => (
                     <option key={x}>{x}</option>
                   ))}
                 </select>
@@ -721,7 +741,7 @@ export default function Admin({ session }) {
                     {x.category}{" "}
                     {x.answer ||
                       x.text ||
-                      `${x.count} spørsmål · ${x.seconds} s`}
+                      `${(x.stages?.length ?? 2) - 1} ${x.stages?.length > 2 ? "runder" : "runde"} + finale · ca. ${estimate(items, x, 6)?.minutes ?? "–"} min med 6 spillere`}
                   </small>
                 </div>
                 <button title="Rediger" className="plain" onClick={() => e(x)}>
@@ -730,7 +750,15 @@ export default function Admin({ session }) {
                 <button
                   title="Dupliser"
                   className="plain"
-                  onClick={() => e({ ...x, id: contentId() })}
+                  onClick={() =>
+                    e({
+                      ...x,
+                      id: contentId(),
+                      ...(tab === "presets"
+                        ? { name: x.name + " (kopi)" }
+                        : {}),
+                    })
+                  }
                 >
                   <Copy />
                 </button>
@@ -739,7 +767,7 @@ export default function Admin({ session }) {
                   className="plain"
                   onClick={() =>
                     confirm("Slette?") &&
-                    store({ [tab]: list.filter((y) => y !== x) })
+                    store({ [key]: list.filter((y) => y !== x) })
                   }
                 >
                   <Trash2 />
@@ -750,14 +778,15 @@ export default function Admin({ session }) {
         )}
       </section>
       {edit && (
-        <Editor
-          tab={tab}
+        <EditForm
+          tab={key}
+          events={events}
           data={data}
           initial={edit}
           close={() => e(null)}
           save={(x) =>
             store({
-              [tab]: list.some((y) => y.id === x.id)
+              [key]: list.some((y) => y.id === x.id)
                 ? list.map((y) => (y.id === x.id ? x : y))
                 : [x, ...list],
             })

@@ -25,6 +25,8 @@ import "@fontsource/dm-sans/700.css";
 import "./style.css";
 import Admin from "./admin.jsx";
 import { Hanoi, HanoiSolution, HanoiPractice } from "./Hanoi.jsx";
+import { SetupFields, TimeEstimate } from "./SetupFields.jsx";
+import { estimate } from "./setup.js";
 
 export async function api(path, body) {
   const res = await fetch(
@@ -70,6 +72,29 @@ function Logo() {
   );
 }
 function Home({ online }) {
+  const [opts, setOpts] = useState();
+  const [config, choose] = useState();
+  const [players, count] = useState(Number(localStorage.plannedPlayers) || 6);
+  const [editing, edit] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  useEffect(() => {
+    api("options")
+      .then((o) => {
+        setOpts(o);
+        const saved = JSON.parse(localStorage.gameSetup || "null");
+        const preset = o.presets.find((p) => p.id === saved?.config?.id);
+        choose(preset || o.presets[0]);
+      })
+      .catch(() => setLoadError(true));
+  }, []);
+  function change(next) {
+    choose(next);
+    localStorage.gameSetup = JSON.stringify({
+      version: opts.version,
+      config: next,
+    });
+  }
+  const ready = config && estimate(opts.items, config, players);
   const [pin, setPin] = useState("");
   const [info, setInfo] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -77,7 +102,7 @@ function Home({ online }) {
   async function create() {
     setBusy(true);
     try {
-      const res = await send("create");
+      const res = await send("create", { config: { id: config.id } });
       go("/screen/" + res.code);
     } catch (e) {
       alert(e.message);
@@ -99,7 +124,7 @@ function Home({ online }) {
         <p className="tag">Hvem i gjengen er egentlig dummest?</p>
         <div className="panel stack">
           {route === "host" ? (
-            <button disabled={!online || busy} onClick={create}>
+            <button disabled={!online || busy || !ready} onClick={create}>
               <Tv /> Opprett spill
             </button>
           ) : (
@@ -129,12 +154,22 @@ function Home({ online }) {
               <div className="divider">eller</div>
               <button
                 className="secondary"
-                disabled={!online || busy}
+                disabled={!online || busy || !ready}
                 onClick={create}
               >
                 <Tv /> Opprett spill på TV
               </button>
             </>
+          )}
+          {config && (
+            <button className="plain" onClick={() => edit(true)}>
+              <Settings /> Spilloppsett · {config.name}
+            </button>
+          )}
+          {loadError && (
+            <button className="plain" onClick={() => location.reload()}>
+              Last spilloppsett på nytt
+            </button>
           )}
         </div>
         {last && (
@@ -144,8 +179,65 @@ function Home({ online }) {
         )}
       </section>
       <footer>
-        <Users /> 3–20 spillere <span>•</span> 20–40 min
+        <Users /> 3–20 spillere
+        {config && (
+          <>
+            <span>•</span>
+            <TimeEstimate
+              items={opts.items}
+              config={config}
+              players={players}
+            />
+          </>
+        )}
       </footer>
+      {editing && (
+        <div className="overlay">
+          <article
+            className="panel stack setup-dialog"
+            role="dialog"
+            aria-label="Spilloppsett"
+          >
+            <div className="split">
+              <h2>Spilloppsett</h2>
+              <button
+                className="plain"
+                aria-label="Lukk"
+                onClick={() => edit(false)}
+              >
+                <X />
+              </button>
+            </div>
+            <label>
+              Hvor mange skal spille?
+              <select
+                value={players}
+                onChange={(e) => {
+                  count(+e.target.value);
+                  localStorage.plannedPlayers = e.target.value;
+                }}
+              >
+                {Array.from({ length: 18 }, (_, i) => (
+                  <option key={i} value={i + 3}>
+                    {i + 3} spillere
+                  </option>
+                ))}
+              </select>
+            </label>
+            <SetupFields {...opts} config={config} change={change} />
+            <div className="setup-done stack">
+              <TimeEstimate
+                items={opts.items}
+                config={config}
+                players={players}
+              />
+              <button disabled={!ready} onClick={() => edit(false)}>
+                Ferdig
+              </button>
+            </div>
+          </article>
+        </div>
+      )}
       {info && (
         <div className="overlay">
           <article className="panel stack">
@@ -163,8 +255,7 @@ function Home({ online }) {
               3. De to siste møtes i finalen. Taperen blir Gjengens Dummeste!
             </p>
             <p>
-              Alle som svarer feil får en straff, også de som er trygge. Velg
-              selv hva du drikker.
+              Spilloppsettet bestemmer hvilke oppgaver og straffer som er med.
             </p>
             <a href="/hanoi" target="_blank" rel="noopener">
               Prøv Hanois tårn ↗
@@ -236,70 +327,53 @@ function Join({ g, act }) {
 }
 function SettingsPanel({ act, g }) {
   const [opts, set] = useState();
-  const [config, c] = useState();
+  const [pending, preview] = useState(null);
+  const [failed, fail] = useState(false);
   useEffect(() => {
-    api("options").then((o) => {
-      set(o);
-      c(o.presets[0]);
-    });
+    api("options")
+      .then(set)
+      .catch(() => fail(true));
   }, []);
+  const preset = opts?.presets.find((p) => p.id === g.setup?.id);
+  const saved = preset || opts?.presets[0];
+  const config = pending || saved;
+  async function change(next) {
+    preview(next);
+    await act("setup", { config: { id: next.id } });
+    preview((current) => (current === next ? null : current));
+  }
+  const players =
+    g.players.length >= 3
+      ? g.players.length
+      : Number(localStorage.plannedPlayers) || 6;
+  useEffect(() => {
+    if (saved)
+      localStorage.gameSetup = JSON.stringify({
+        version: opts.version,
+        config: saved,
+      });
+  }, [opts, g.setup]);
+  if (failed)
+    return (
+      <button onClick={() => location.reload()}>
+        Last spilloppsett på nytt
+      </button>
+    );
   if (!config) return null;
   return (
     <div className="stack">
       <details>
         <summary>Spilloppsett · {config.name}</summary>
-        <div className="stack">
-          <select
-            value={config.id}
-            onChange={(e) =>
-              c(opts.presets.find((p) => p.id === e.target.value))
-            }
-          >
-            {opts.presets.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <b>Velg pakker (tomt = alle)</b>
-          {opts.packs.map((x) => (
-            <label key={x}>
-              <input
-                type="checkbox"
-                checked={!!config.packs?.includes(x)}
-                onChange={(e) =>
-                  c({
-                    ...config,
-                    packs: e.target.checked
-                      ? [...(config.packs || []), x]
-                      : config.packs.filter((y) => y !== x),
-                  })
-                }
-              />{" "}
-              {x}
-            </label>
-          ))}
-          <label>
-            <input
-              type="checkbox"
-              checked={!!config.practical}
-              onChange={(e) => c({ ...config, practical: e.target.checked })}
-            />{" "}
-            Praktisk oppgave sist i hver runde
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={!!config.social}
-              onChange={(e) => c({ ...config, social: e.target.checked })}
-            />{" "}
-            Bare oppgaver uten drikke
-          </label>
-        </div>
+        <SetupFields {...opts} config={config} change={change} />
       </details>
+      <TimeEstimate items={opts.items} config={config} players={players} />
       <button
-        disabled={g.players.length < 3}
-        onClick={() => act("start", { config })}
+        disabled={
+          !!pending ||
+          g.players.length < 3 ||
+          !estimate(opts.items, config, players)
+        }
+        onClick={() => act("start", { config: { id: config.id } })}
       >
         <Play />{" "}
         {g.players.length < 3 ? "Venter på minst 3 spillere" : "Start spillet"}
