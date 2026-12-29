@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { seed } from "../seed.js";
+import { catalog, estimate, questionUsage, schedule } from "../setup.js";
 import { replay, shortest } from "../hanoi.js";
 import {
   start,
@@ -29,12 +30,252 @@ const config = {
   explain: true,
   practical: false,
 };
+test("random category draws cycle without repeats and keep a fixed finale reserved", () => {
+  const bank = seed();
+  bank.questions = bank.questions.slice(0, 4);
+  const [fixed, ...others] = bank.questions;
+  const category = { slot: "cat:" + fixed.category, count: 3 };
+  const settings = {
+    ...config,
+    random: true,
+    ruleIds: [],
+    stages: [[category], [category], [{ slot: "q:" + fixed.id, count: 1 }]],
+  };
+  const stats = questionUsage(
+    settings,
+    1,
+    schedule(bank.questions, settings).choices,
+  );
+  assert.equal(stats.get(category.slot).count, 7);
+  assert.equal(stats.get(category.slot).available, 4);
+  const g = { players: [{ id: "a" }] };
+  start(g, bank, settings);
+  const drawn = [];
+  while (!g.final) {
+    drawn.push(g.q.id);
+    const snapshot = structuredClone(g.drawCounts);
+    ask(g, true);
+    assert.deepEqual(g.drawCounts, snapshot);
+    reveal(g, () => true);
+    next(g);
+    if (g.phase === "round") next(g);
+  }
+  for (const i of [0, 3])
+    assert.deepEqual(
+      new Set(drawn.slice(i, i + 3)),
+      new Set(others.map((q) => q.id)),
+    );
+  assert.notEqual(drawn[2], drawn[3]);
+  assert.equal(g.q.id, fixed.id);
+});
+test("wildcards respect future categories and previous game avoidance is best effort", () => {
+  const bank = seed();
+  bank.questions = bank.questions.slice(0, 5);
+  const [a, b, c, d, e] = bank.questions;
+  d.category = e.category = "Andre";
+  const settings = {
+    ...config,
+    random: true,
+    stages: [
+      [
+        { slot: "quiz", count: 1 },
+        { slot: "cat:" + a.category, count: 2 },
+      ],
+      [{ slot: "q:" + c.id, count: 1 }],
+    ],
+  };
+  const g = { players: [{ id: "a" }], lastGame: { ids: [a.id, d.id] } };
+  start(g, bank, settings);
+  assert.equal(g.q.id, e.id);
+  ask(g);
+  assert.equal(g.q.id, b.id);
+  ask(g);
+  assert.equal(g.q.id, a.id);
+  const ordered = { players: [{ id: "a" }], lastGame: g.lastGame };
+  start(ordered, bank, {
+    ...settings,
+    avoidPrevious: false,
+    stages: [
+      [{ slot: "cat:" + a.category, count: 2, random: false }],
+      settings.stages[1],
+    ],
+  });
+  assert.equal(ordered.q.id, a.id);
+  assert.deepEqual(ordered.previousIds, []);
+  ask(ordered);
+  assert.equal(ordered.q.id, b.id);
+});
+test("solo plays each round and final once without elimination or a loser", () => {
+  const bank = seed();
+  const block = { slot: "quiz", count: 1 };
+  for (const stages of [undefined, [[block], [block], [block]]]) {
+    const options = { ...config, stages, ruleIds: [] };
+    const rounds = stages ? 2 : 1;
+    assert.equal(estimate(catalog(bank.questions), options, 1).rounds, rounds);
+    const g = { players: [{ id: "a", name: "Ada" }] };
+    start(g, bank, options);
+    for (let n = 1; n <= rounds + 1; n++) {
+      assert.equal(g.final, n > rounds);
+      submit(g, g.players[0], g.turn, g.q.answer);
+      reveal(g, () => true);
+      next(g);
+      assert.equal(g.players[0].score, n);
+      if (n <= rounds) {
+        assert.equal(g.phase, "round");
+        next(g);
+      }
+    }
+    assert.equal(g.phase, "done");
+    assert.equal(g.loser, undefined);
+  }
+});
+test("no players cannot start and two go straight to the final", () => {
+  const bank = seed();
+  assert.throws(() => start({ players: [] }, bank, config), /Minst én/);
+  const g = {
+    players: [
+      { id: "a", name: "Ada" },
+      { id: "b", name: "Bo" },
+    ],
+  };
+  start(g, bank, config);
+  assert.equal(g.final, true);
+  assert.equal(estimate(catalog(bank.questions), config, 2).rounds, 0);
+  submit(g, g.players[0], g.turn, g.q.answer);
+  reveal(g, () => true);
+  next(g);
+  assert.equal(g.loser, "Bo");
+});
+test("custom rounds cycle, reset scores and use a separate timed finale", () => {
+  const bank = seed();
+  const game = {
+    players: ["a", "b", "c", "d", "e"].map((id) => ({ id, name: id })),
+  };
+  const exact = bank.questions[0];
+  const second = bank.questions[6];
+  const settings = {
+    ...config,
+    ruleIds: [],
+    stages: [
+      [{ slot: "cat:" + exact.category, count: 2, seconds: 19 }],
+      [{ slot: "q:" + second.id, count: 1 }],
+      [{ slot: "q:" + exact.id, count: 1, seconds: 42 }],
+    ],
+  };
+  start(game, bank, settings);
+  const answer = () => {
+    submit(
+      game,
+      game.players.find((p) => !p.safe),
+      game.turn,
+      game.q.answer,
+    );
+    reveal(game, () => true);
+    assert.deepEqual(game.prompts, []);
+    next(game);
+  };
+  for (let round = 1; round <= 3; round++) {
+    if (round === 2) assert.equal(game.q.id, second.id);
+    else {
+      assert.equal(game.duration, 19000);
+      const id = game.q.id;
+      answer();
+      assert.notEqual(game.q.id, id);
+    }
+    answer();
+    assert.equal(game.phase, "round");
+    assert.deepEqual(game.prompts, []);
+    next(game);
+  }
+  assert.equal(game.final, true);
+  assert.equal(game.q.id, exact.id);
+  assert.equal(game.duration, 42000);
+  answer();
+  assert.equal(game.phase, "done");
+  assert.equal(game.loser, "e");
+});
+test("a preset restricts penalties, validates references and times practical tasks", () => {
+  const bank = seed();
+  const game = { players: ["a", "b", "c"].map((id) => ({ id, name: id })) };
+  const grid = bank.questions.find((q) => q.type === "grid");
+  const rule = bank.rules.find((r) => r.event === "wrong");
+  const settings = {
+    ...config,
+    ruleIds: [rule.id],
+    stages: [
+      [{ slot: "id:" + grid.id, count: 1, seconds: 21 }],
+      [{ slot: "quiz", count: 1 }],
+    ],
+  };
+  start(game, bank, settings);
+  assert.deepEqual(game.rules, [rule]);
+  assert.equal(game.duration, grid.preview * 1000);
+  hideGrid(game);
+  assert.equal(game.duration, 21000);
+  grid.enabled = false;
+  assert.throws(() => start(game, bank, settings), /mangler/);
+  assert.equal(estimate(catalog(bank.questions), settings, 3), null);
+  assert.throws(
+    () => start(game, bank, { ...settings, stages: [[], []] }),
+    /mangler/,
+  );
+});
+test("a tie after a hand-picked question draws a fresh question from its category", () => {
+  const bank = seed();
+  const game = { players: ["a", "b", "c"].map((id) => ({ id, name: id })) };
+  const q = bank.questions[0];
+  const block = { slot: "q:" + q.id, count: 1 };
+  start(game, bank, { ...config, ruleIds: [], stages: [[block], [block]] });
+  reveal(game, () => true);
+  next(game);
+  assert.ok(game.tie);
+  assert.notEqual(game.q.id, q.id);
+  assert.equal(game.q.category, q.category);
+});
 test("all questions have sources; a missing or unsafe citation is rejected", () => {
   const { questions } = seed();
   assert.equal(questions.length, 165);
   questions.forEach(validate);
   for (const source of ["", null, "file:///test"])
     assert.throws(() => validate({ ...questions[0], source }));
+});
+test("category filters, ordered tasks and a separate finale drive both play and duration", () => {
+  const bank = seed();
+  const items = catalog(bank.questions);
+  assert(items.every((x) => !("answer" in x) && !("source" in x)));
+  const grid = items.find((q) => q.type === "grid");
+  const hanoi = items.find((q) => q.type === "hanoi");
+  const category = items[0].category;
+  const setup = {
+    ...config,
+    count: 3,
+    final: 1,
+    seconds: 10,
+    practical: true,
+    taskIds: [grid.id, hanoi.id],
+    categories: [category],
+    roundOrder: ["cat:" + category, "id:" + grid.id, "quiz"],
+    finalOrder: ["id:" + hanoi.id],
+  };
+  assert.deepEqual(estimate(items, setup, 3), { rounds: 1, minutes: 4 });
+  assert(estimate(items, setup, 8).minutes > 4);
+  assert(estimate(items, { ...setup, practical: false }, 3).minutes < 4);
+  const g = { players: ["a", "b", "c"].map((id) => ({ id, name: id })) };
+  start(g, bank, setup);
+  assert.equal(g.q.category, category);
+  submit(g, g.players[0], g.turn, g.q.answer);
+  reveal(g, () => true);
+  next(g);
+  assert.equal(g.q.id, grid.id);
+  hideGrid(g);
+  reveal(g, () => true);
+  next(g);
+  assert.equal(g.q.category, category);
+  reveal(g, () => true);
+  next(g);
+  next(g);
+  assert(g.final);
+  assert.equal(g.q.id, hanoi.id);
 });
 test("Hanoi: legal solutions, invalid moves and scoring", () => {
   for (let n = 2; n <= 5; n++) {
@@ -153,7 +394,10 @@ test("a group challenge never blocks the next challenge, even after escape", () 
     g.prompts.map((r) => r.id),
     ["a", "c"],
   );
-  assert.deepEqual(g.prompts.map((r) => r.text), ["a: Mim et dyr.", "c: Mim et dyr."]);
+  assert.deepEqual(
+    g.prompts.map((r) => r.text),
+    ["a: Mim et dyr.", "c: Mim et dyr."],
+  );
 });
 async function dockerServer(t) {
   const listener = createServer().listen(0, "127.0.0.1");
@@ -305,6 +549,16 @@ test(
       await fetch(url + "/api/admin/content", { headers })
     ).json();
     content.presets[0] = { ...content.presets[0], ...config };
+    const preset = {
+      ...config,
+      random: true,
+      avoidPrevious: true,
+      ruleIds: [],
+      id: "replay",
+      name: "Replay",
+      categories: [content.questions[0].category],
+    };
+    content.presets.push(preset);
     assert.equal(
       (
         await fetch(url + "/api/admin/content", {
@@ -353,6 +607,31 @@ test(
     const recovered = await replacement.send("watch", code);
     assert.equal(recovered.me, game.me);
     assert.equal(recovered.mine, "12");
+
+    // Finish a short game, restart the server, then replay on the same TV.
+    const single = await host.send("create");
+    const solo = await client();
+    await host.send("watch", single.code);
+    await solo.send("watch", single.code);
+    await solo.send("join", single.code, { name: "Solo", avatar: "🐸" });
+    async function act(c, type, extra = {}) {
+      const { rev } = await c.send("watch", single.code);
+      await c.send(type, single.code, { rev, ...extra });
+      return c.send("watch", single.code);
+    }
+    const first = await act(host, "start", { config: preset });
+    await act(host, "reveal");
+    await act(host, "next");
+    const final = await act(host, "next");
+    await act(host, "reveal");
+    assert.equal((await act(host, "next")).phase, "done");
+    await restart();
+    const again = await client(tv.cookie);
+    await act(again, "reset");
+    const replayed = await act(again, "start", { config: preset });
+    assert(![first.q.text, final.q.text].includes(replayed.q.text));
+    assert(!("previousIds" in replayed));
+    assert(!("drawCounts" in replayed));
   },
 );
 test(
@@ -375,7 +654,90 @@ test(
       await p.goto(url + path);
       return p;
     }
+    const builder = await page("/admin/presets");
+    await builder.getByPlaceholder("Brukernavn").fill("admin");
+    await builder.getByPlaceholder("Passord").fill("test-only-password");
+    await builder.getByText("Logg inn").click();
+    for (const [name, match] of [
+      ["Norgesspill", /Norge rundt/],
+      ["Mønsterspill", /Mønster · 4/],
+      ["Tårnspill", /Hanois tårn · 3/],
+    ]) {
+      await builder.getByText("Opprett spilloppsett").click();
+      await builder.getByLabel("Navn på spillet").fill(name);
+      await builder.locator(".pick").filter({ hasText: match }).first().click();
+      await builder.getByLabel("Legg til i").selectOption({ label: "Finale" });
+      await builder
+        .locator(".pick")
+        .filter({ hasText: /Norge rundt/ })
+        .first()
+        .click();
+      await builder.getByText("Straffer · 0").click();
+      await builder.getByLabel(/Mimespill/).check();
+      await builder.getByText("Lagre spilloppsett").click();
+      await builder.locator(".builder").waitFor({ state: "hidden" });
+    }
+    await builder.setViewportSize({ width: 1280, height: 900 });
+    await builder.getByTitle("Dupliser").first().click();
+    await builder.getByLabel("Navn på spillet").fill("Blandet");
+    await builder.getByTitle("Dupliser runde").click();
+    const cards = builder.locator(".stage-card");
+    const avoid = builder.getByLabel("Unngå spørsmål fra forrige spill");
+    assert(await avoid.isChecked());
+    await avoid.uncheck();
+    const random = builder.getByLabel("Tilfeldig trekking").first();
+    assert(await random.isChecked());
+    await random.uncheck();
+    await cards.last().getByLabel("Antall").fill("20");
+    await builder
+      .getByText(/Enkelte spørsmål vil gjentas/)
+      .first()
+      .waitFor();
+    await cards.last().getByLabel("Antall").fill("1");
+    await builder.getByLabel("Søk i innhold").fill("minst 28 dager");
+    await builder
+      .locator(".pick")
+      .first()
+      .dragTo(cards.nth(1).locator(".row").first());
+    await cards.nth(1).getByTitle("Flytt opp").last().click();
+    await cards.nth(1).getByLabel("Sek.").first().fill("23");
+    await builder.getByText("Straffer · 1").click();
+    await builder.getByText("Fjern alle").click();
+    await builder.getByText("Lagre spilloppsett").click();
+    await builder.locator(".builder").waitFor({ state: "hidden" });
+    await builder.reload();
+    await builder
+      .locator(".item")
+      .filter({ hasText: "Blandet" })
+      .getByTitle("Rediger")
+      .click();
+    assert.equal(await cards.count(), 3);
+    assert.equal(await avoid.isChecked(), false);
+    assert.equal(await random.isChecked(), false);
+    assert.match(
+      await cards.nth(1).locator(".build-block").first().innerText(),
+      /minst 28 dager/,
+    );
+    assert.equal(
+      await cards.nth(1).getByLabel("Sek.").first().inputValue(),
+      "23",
+    );
+    await builder.getByText("Straffer · 0").waitFor();
     const tv = await page("/");
+    const time = tv.locator("footer .estimate");
+    const initial = await time.innerText();
+    assert.match(initial, /6 spillere/);
+    await tv.getByText(/Spilloppsett ·/).click();
+    await tv.getByLabel("Beregn spilletid for").selectOption("1");
+    assert.match(await time.innerText(), /1 spiller$/);
+    await tv.getByLabel("Beregn spilletid for").selectOption("9");
+    await tv
+      .getByLabel("Velg spilloppsett")
+      .selectOption({ label: "Norgesspill" });
+    await tv.getByText("Ferdig", { exact: true }).click();
+    assert.match(await time.innerText(), /9 spillere/);
+    await tv.reload();
+    await tv.getByText("Spilloppsett · Norgesspill").waitFor();
     await tv.getByText("Opprett spill på TV").click();
     const code = await tv.locator(".pin").textContent();
     const phones = await Promise.all(
@@ -388,9 +750,14 @@ test(
       }),
     );
     await tv.locator("summary").first().click();
-    await tv.getByLabel("Gjengens favoritter").check();
+    assert.match(await tv.locator(".estimate").innerText(), /3 spillere/);
+    await tv.getByText(/1 straff/).waitFor();
     await tv.getByText("Start spillet").click();
     await phones[0].locator(".question").waitFor();
+    assert.match(
+      await phones[0].locator(".eyebrow").innerText(),
+      /Norge rundt/i,
+    );
     await phones[0].reload();
     await phones[0].locator(".question").waitFor();
     await tv.getByText("Vis svar").click();
@@ -404,7 +771,9 @@ test(
     tv.once("dialog", (d) => d.accept());
     await tv.getByText("Tilbake til lobby").click();
     await tv.getByText(/Spilloppsett ·/).click();
-    await tv.getByLabel("Fingerferdig").check();
+    await tv
+      .getByLabel("Velg spilloppsett")
+      .selectOption({ label: "Mønsterspill" });
     await tv.getByText("Start spillet").click();
     const pattern = async (p) =>
       p
@@ -439,7 +808,9 @@ test(
     tv.once("dialog", (d) => d.accept());
     await tv.getByText("Tilbake til lobby").click();
     await tv.getByText(/Spilloppsett ·/).click();
-    await tv.getByLabel("Hanois tårn").check();
+    await tv
+      .getByLabel("Velg spilloppsett")
+      .selectOption({ label: "Tårnspill" });
     await tv.getByText("Start spillet").click();
     const tap = async (peg) => phone.getByLabel("Stolpe " + peg).click();
     await tap("A");

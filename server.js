@@ -16,9 +16,11 @@ import QRCode from "qrcode";
 import { parse } from "csv-parse/sync";
 import { stringify } from "csv-stringify/sync";
 import { seed, hanoiQuestion } from "./seed.js";
+import { catalog, schedule, stageError } from "./setup.js";
 import {
   check,
   validate,
+  validateSetup,
   answered,
   playing,
   start,
@@ -199,6 +201,13 @@ app.post("/api/admin/content", async (req) => {
         new Set(list.map((item) => item.id)).size === list.length,
     );
   questions.forEach(validate);
+  presets.forEach(validateSetup);
+  const items = catalog(questions);
+  for (const preset of presets) {
+    if (!preset.stages) continue;
+    const error = stageError(preset.stages, schedule(items, preset).choices);
+    check(!error, `${preset.name}: ${error}`);
+  }
   check(
     presets.length && presets.every((p) => p.name),
     "Behold minst ett spilloppsett.",
@@ -295,10 +304,9 @@ app.post("/api/admin/import", async (req) => {
   return { questions, skipped };
 });
 app.get("/api/options", async () => ({
+  version: content.version,
   presets: content.presets,
-  packs: [
-    ...new Set(content.questions.filter((q) => q.enabled).map((q) => q.pack)),
-  ],
+  items: catalog(content.questions),
 }));
 app.get("/api/qr/:code", async (req, res) => {
   check(/^\d{4}$/.test(req.params.code));
@@ -349,6 +357,7 @@ function view(g, key) {
     requests: host ? g.requests.map(({ id, name }) => ({ id, name })) : [],
     players: stats(g),
     config: g.config,
+    setup: g.phase === "lobby" ? g.setup : undefined,
     round: g.round,
     number: g.number,
     tie: g.tie,
@@ -358,6 +367,7 @@ function view(g, key) {
     duration: g.duration,
     final: g.final,
     loser: g.loser,
+    solo: g.solo,
     winners: g.winners,
     correct: show ? g.correct : [],
     finishes: q?.type === "hanoi" ? g.finishes : undefined,
@@ -390,10 +400,13 @@ function commit(g) {
   g.rev++;
   g.updated = Date.now();
   const done = g.phase === "done" && rooms.get(g.code)?.phase !== "done";
+  if (done && rooms.has(g.code) && g.drawCounts) {
+    g.lastGame = { time: g.updated, ids: g.drawCounts.map(([id]) => id) };
+  }
   db.exec("BEGIN");
   try {
     save("room:" + g.code, g);
-    if (done)
+    if (done && !g.solo)
       db.prepare(
         "INSERT INTO history(time,code,loser,players) VALUES(?,?,?,?)",
       ).run(Date.now(), g.code, g.loser, g.players.length);
@@ -418,6 +431,11 @@ for (const { value } of db
     g.paused = Math.max(3000, g.deadline - (g.savedAt || g.updated));
   commit({ ...g, savedAt: null });
 }
+function roomSetup(input) {
+  const preset = content.presets.find((x) => x.id === input?.id);
+  check(preset, "Oppdater siden og velg spilloppsett på nytt.");
+  return preset;
+}
 function action(s, a) {
   const receivedAt = Date.now();
   const key = s.data.key;
@@ -436,6 +454,7 @@ function action(s, a) {
       requests: [],
       answers: {},
       phase: "lobby",
+      setup: a.config ? roomSetup(a.config) : content.presets[0],
     };
     commit(g);
     return { code };
@@ -495,7 +514,11 @@ function action(s, a) {
       reveal(g, (x) => online(g, x));
   } else {
     check(host, "Bare verten kan gjøre dette.");
-    check(a.rev === g.rev, "Spillet er oppdatert. Prøv igjen.");
+    // Joining players also increment rev. Choosing a preset only needs its ID.
+    check(
+      a.type === "setup" || a.rev === g.rev,
+      "Spillet er oppdatert. Prøv igjen.",
+    );
     const target = g.players.find((x) => x.id === a.id);
     switch (a.type) {
       case "approve": {
@@ -519,21 +542,21 @@ function action(s, a) {
         g.players = g.players.filter((x) => x !== target);
         if (g.host === target.key) g.host = g.tv;
         break;
+      case "setup":
       case "start": {
         check(g.phase === "lobby");
-        const preset = content.presets.find((x) => x.id === a.config.id);
-        check(preset, "Oppdater siden og velg spilloppsett på nytt.");
-        check(
-          !a.config.packs ||
-            (Array.isArray(a.config.packs) &&
-              a.config.packs.every((p) => typeof p === "string")),
-        );
-        start(g, content, {
-          ...preset,
-          packs: a.config.packs,
-          practical: !!a.config.practical,
-          social: !!a.config.social,
-        });
+        g.setup = roomSetup(a.config ?? g.setup);
+        if (a.type === "start") {
+          // Only share completed games within this TV's retained rooms.
+          for (const room of rooms.values()) {
+            if (
+              room.tv === g.tv &&
+              room.lastGame?.time > (g.lastGame?.time ?? 0)
+            )
+              g.lastGame = room.lastGame;
+          }
+          start(g, content, g.setup);
+        }
         break;
       }
       case "pause":
@@ -561,6 +584,8 @@ function action(s, a) {
       }
       case "reset":
         return commit({
+          setup: g.setup,
+          lastGame: g.lastGame,
           code: g.code,
           rev: g.rev,
           host: g.host,

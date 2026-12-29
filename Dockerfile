@@ -10,7 +10,7 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=3000 DATA_DIR=/app/data
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY package.json game.js hanoi.js seed.js server.js ./
+COPY package.json game.js hanoi.js seed.js server.js setup.js ./
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 EXPOSE 3000
