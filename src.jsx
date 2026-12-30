@@ -550,8 +550,6 @@ function HanoiRanking({ g }) {
 }
 function Answer({ g, offset, online }) {
   const [now, tick] = useState(Date.now());
-  const [value, set] = useState("");
-  const [order, reorder] = useState(g.q.options);
   const [pending, save] = useState(() =>
     localStorage.getItem("answer:" + g.turn),
   );
@@ -629,7 +627,10 @@ function Answer({ g, offset, online }) {
       ) : q.type === "grid" && remaining > 0 && g.paused == null ? (
         <GridTask g={g} submit={submit} />
       ) : g.me && remaining > 0 && g.paused == null ? (
-        q.type === "choice" ? (
+        <>
+          {q.type === "closest" && (
+            <small>Velg tallet du tror er nærmest fasiten.</small>
+          )}
           <div className="choices">
             {q.options.map((x, i) => (
               <button key={x} onClick={() => submit(x)}>
@@ -638,47 +639,7 @@ function Answer({ g, offset, online }) {
               </button>
             ))}
           </div>
-        ) : q.type === "order" ? (
-          <div className="stack">
-            {order.map((x, i) => (
-              <button
-                className="secondary"
-                key={x}
-                disabled={!i}
-                onClick={() => {
-                  const list = [...order];
-                  list.splice(i, 1);
-                  list.splice(i - 1, 0, x);
-                  reorder(list);
-                }}
-              >
-                {i + 1}. {x} ↑
-              </button>
-            ))}
-            <button onClick={() => submit(JSON.stringify(order))}>
-              Send rekkefølge
-            </button>
-          </div>
-        ) : (
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit(value);
-            }}
-          >
-            <input
-              placeholder={
-                q.type === "closest" ? "Nærmest vinner" : "Ditt svar"
-              }
-              inputMode={q.type === "text" ? "text" : "decimal"}
-              value={value}
-              onChange={(e) => set(e.target.value)}
-              required
-            />
-            <button>Send svar</button>
-          </form>
-        )
+        </>
       ) : null}
       {q.type === "hanoi" && (!g.me || g.mine != null) && (
         <HanoiRanking g={g} />

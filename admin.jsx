@@ -23,10 +23,7 @@ function contentId() {
 
 const types = {
   choice: "Flervalg / sant eller usant",
-  text: "Fritekst",
-  number: "Tall",
-  closest: "Nærmest vinner",
-  order: "Rekkefølge",
+  closest: "Flervalg · Nærmest vinner",
   grid: "Praktisk · tilfeldig mønster",
   hanoi: "Praktisk · Hanois tårn",
 };
@@ -59,7 +56,6 @@ const blank = {
     category: "Allmennkunnskap",
     difficulty: "Middels",
     seconds: 0,
-    shuffle: true,
   },
   rules: { name: "", event: "wrong", text: "", display: "both", enabled: true },
   presets: {
@@ -130,7 +126,7 @@ function Editor({ tab, data, initial, close, save }) {
               answer: "",
             }
           : changes.type && ["grid", "hanoi"].includes(x.type)
-            ? { source: "" }
+            ? { source: "", options: ["", ""], answer: "" }
             : {}),
     }));
   const input = (key, title, type = "text", extra = {}) => (
@@ -171,7 +167,7 @@ function Editor({ tab, data, initial, close, save }) {
       {title}
     </label>
   );
-  const choice = x.type === "choice";
+  const choice = x.type === "choice" || x.type === "closest";
   async function upload(e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -193,10 +189,7 @@ function Editor({ tab, data, initial, close, save }) {
         className="panel editor stack"
         onSubmit={(e) => {
           e.preventDefault();
-          save({
-            ...x,
-            ...(x.type === "order" ? { answer: x.options.join(" → ") } : {}),
-          });
+          save(x);
         }}
       >
         <div className="split">
@@ -262,21 +255,18 @@ function Editor({ tab, data, initial, close, save }) {
                   automatisk.
                 </small>
               </>
-            ) : choice || x.type === "order" ? (
+            ) : (
               <>
-                <b>
-                  {choice ? "Marker riktig svar" : "Skriv i riktig rekkefølge"}
-                </b>
+                <b>Marker riktig svar</b>
+                <small>Svaralternativene stokkes for hver spiller.</small>
                 {x.options.map((o, i) => (
                   <div className="row" key={i}>
-                    {choice && (
-                      <input
-                        type="radio"
-                        name="correct"
-                        checked={!!o && o === x.answer}
-                        onChange={() => patch({ answer: o })}
-                      />
-                    )}
+                    <input
+                      type="radio"
+                      name="correct"
+                      checked={!!o && o === x.answer}
+                      onChange={() => patch({ answer: o })}
+                    />
                     <input
                       value={o}
                       required
@@ -294,6 +284,7 @@ function Editor({ tab, data, initial, close, save }) {
                     <button
                       className="plain"
                       type="button"
+                      disabled={x.options.length <= 2}
                       onClick={() =>
                         patch({ options: x.options.filter((_, j) => i !== j) })
                       }
@@ -310,21 +301,7 @@ function Editor({ tab, data, initial, close, save }) {
                   Legg til svar
                 </button>
               </>
-            ) : (
-              input(
-                "answer",
-                x.type === "text"
-                  ? "Svar (skill varianter med ;)"
-                  : "Riktig svar",
-                "text",
-                { required: true },
-              )
             )}
-            {x.type === "number" &&
-              input("tolerance", "Toleranse", "number", {
-                min: 0,
-                step: "any",
-              })}
             {x.type !== "grid" &&
               input("source", "Kilde til svaret (obligatorisk)", "url", {
                 required: true,
@@ -363,7 +340,6 @@ function Editor({ tab, data, initial, close, save }) {
                 Fjern bilde
               </button>
             )}
-            {choice && flag("shuffle", "Tilfeldig svarrekkefølge")}
             <button
               className="secondary"
               type="button"
@@ -376,8 +352,7 @@ function Editor({ tab, data, initial, close, save }) {
                 <h2>{x.text}</h2>
                 {x.type === "hanoi" && <Hanoi key={x.disks} disks={x.disks} />}
                 {x.image && <img className="photo" src={x.image} />}
-                {(choice || x.type === "order") &&
-                  x.options.map((o, i) => <b key={i}>{o}</b>)}
+                {choice && x.options.map((o, i) => <b key={i}>{o}</b>)}
                 <p className="good">{x.answer}</p>
                 {x.source}
               </article>

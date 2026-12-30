@@ -12,7 +12,7 @@ Dere spiller i nettleseren. Ingen trenger å laste ned en app eller opprette en 
 
 1. **Skann QR-koden på TV-en** med mobilkameraet. Du kan også åpne spilladressen fra verten, skrive inn den firesifrede spillkoden og trykke **Bli med**.
 2. Velg kallenavn og figur. Trykk **Bli med** og sjekk at navnet ditt vises på TV-en.
-3. Når spillet starter, svarer du på mobilen før tiden går ut. På flervalg sender du svaret med én gang du trykker. Du kan ikke ombestemme deg etter at svaret er registrert.
+3. Alle quizspørsmål har svaralternativer. Trykk på svaret på mobilen før tiden går ut. Svaret sendes med én gang. Les teksten: Alternativene stokkes separat på hver mobil og TV. Når alle mulige rekkefølger er brukt, kan flere få samme rekkefølge.
 4. Se etter **Svar registrert!** Når fasiten vises, kan du trykke **Kilde** hvis det blir diskusjon rundt bordet.
 
 Har du blitt **trygg**? Da slipper du finalen. Du kan fortsatt spille for moro skyld, men du tar ikke poeng eller plasseringer fra dem som fortsatt konkurrerer.
@@ -191,7 +191,7 @@ Startinnholdet er 160 norske spørsmål, fire mønsteroppgaver og Hanois tårn. 
 
 | Felt eller type     | Format                                                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options`, `answer` | Svaralternativer som JSON-liste. Skill godkjente fritekstvarianter med semikolon.                                                                       |
+| `options`, `answer` | For `choice` og `closest`: minst to ulike svar som JSON-liste med tekstverdier. `answer` skal finnes i listen. Bruk tall for `closest`. |
 | `source`            | HTTP(S)-lenke til fasiten. Kontroller selv at kilden støtter svaret.                                                                                    |
 | `seconds`           | `0` bruker oppsettets tidsfrist for vanlige spørsmål. Praktiske oppgaver krever 3–300 sekunder.                                                         |
 | `type=grid`         | `source=original:grid`, `tiles=1…15`, `preview=2…15` sekunder. Ved gjentakelse beholdes mønsteret.                                                      |

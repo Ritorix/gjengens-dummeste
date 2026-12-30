@@ -25,6 +25,29 @@ export const active = (g) => g.players.filter((p) => !p.safe);
 export const playing = (g) =>
   active(g).filter((p) => !g.tie || g.tie.includes(p.id));
 export const answered = (g, p) => Object.hasOwn(g.answers, p.id);
+
+// Rotate a shuffled list for each group of N players. Permuting the tail
+// between groups gives N! distinct orders before a layout is reused.
+export function dealOptions(g) {
+  g.optionOrders = {};
+  if (!["choice", "closest"].includes(g.q?.type)) return;
+  const base = shuffle(g.q.options);
+  const n = base.length;
+  // The shared screen takes the next layout after the phones.
+  [...shuffle(g.players), null].forEach((player, i) => {
+    const order = [...base];
+    let rank = Math.floor(i / n);
+    for (let j = 1; j < n - 1 && rank; j++) {
+      const k = j + (rank % (n - j));
+      [order[j], order[k]] = [order[k], order[j]];
+      rank = Math.floor(rank / (n - j));
+    }
+    const offset = i % n;
+    const options = order.slice(offset).concat(order.slice(0, offset));
+    if (player) g.optionOrders[player.id] = options;
+    else g.q.options = options;
+  });
+}
 const normalize = (s) => s.trim().toLowerCase().normalize();
 const numeric = (s) => Number(s.replace(",", "."));
 export function validate(q) {
@@ -100,25 +123,24 @@ export function validate(q) {
       q.pack,
     "Fyll ut spørsmål, svar, kategori og pakke.",
   );
-  check(["choice", "text", "closest", "number", "order"].includes(q.type));
-  if (["choice", "order"].includes(q.type)) {
+  check(
+    ["choice", "closest"].includes(q.type),
+    "Bruk flervalg for quizspørsmål.",
+  );
+  check(
+    Array.isArray(q.options) &&
+      q.options.length >= 2 &&
+      q.options.every((x) => typeof x === "string" && x.trim()) &&
+      new Set(q.options.map(normalize)).size === q.options.length,
+    "Bruk minst to ulike svar.",
+  );
+  check(q.options.includes(q.answer), "Velg et riktig svar.");
+  if (q.type === "closest")
     check(
-      Array.isArray(q.options) &&
-        q.options.length >= 2 &&
-        q.options.every((x) => typeof x === "string" && x.trim()) &&
-        new Set(q.options).size === q.options.length,
-      "Bruk minst to ulike svar.",
+      q.options.every((x) => Number.isFinite(numeric(x))) &&
+        new Set(q.options.map(numeric)).size === q.options.length,
+      "Bruk ulike tall som svaralternativer.",
     );
-    if (q.type === "choice")
-      check(q.options.includes(q.answer), "Velg et riktig svar.");
-    else
-      check(
-        q.answer === q.options.join(" → "),
-        "Fasiten må følge den angitte rekkefølgen.",
-      );
-  }
-  if (["closest", "number"].includes(q.type))
-    check(Number.isFinite(numeric(q.answer)), "Svaret må være et tall.");
   if (q.seconds)
     check(
       Number.isInteger(q.seconds) && q.seconds >= 3 && q.seconds <= 300,
@@ -187,7 +209,6 @@ export function start(g, content, options) {
         ? options.ruleIds.includes(r.id)
         : !options.social || !r.drink),
   );
-  g.cursor = 0;
   g.players.forEach((p) => {
     p.safe = false;
     p.total = 0;
@@ -324,8 +345,7 @@ export function ask(g, repeat = false) {
     g.q = {
       ...q,
       seconds: block?.seconds ?? q.seconds,
-      ordered: q.type === "order" ? q.options : undefined,
-      options: q.shuffle || q.type === "order" ? shuffle(q.options) : q.options,
+      options: q.options,
     };
     if (q.type === "hanoi") g.q.answer = shortest(q.disks);
     if (q.type === "grid") {
@@ -338,6 +358,7 @@ export function ask(g, repeat = false) {
     }
   }
   g.phase = g.q.type === "grid" ? "preview" : "question";
+  dealOptions(g);
   g.turn = randomUUID();
   g.answers = {};
   g.finishes = [];
@@ -369,14 +390,8 @@ export function submit(g, p, turn, value, receivedAt = Date.now()) {
       replay(q.disks, value)?.C.length === q.disks,
       "Flytt hele tårnet til C med lovlige trekk.",
     );
-  if (q.type === "choice") check(q.options.includes(value));
-  if (q.type === "order")
-    check(
-      JSON.stringify(JSON.parse(value).sort()) ===
-        JSON.stringify([...q.options].sort()),
-    );
-  if (["closest", "number"].includes(q.type))
-    check(Number.isFinite(numeric(value)), "Skriv et tall.");
+  if (q.type === "choice" || q.type === "closest")
+    check(q.options.includes(value), "Velg et av svaralternativene.");
   if (q.type === "hanoi" && playing(g).includes(p)) {
     // The order of accepted submissions is authoritative, even within one millisecond.
     const finishes = (g.finishes ??= []);
@@ -460,18 +475,7 @@ export function reveal(g, online) {
         ? replay(q.disks, value)?.C.length === q.disks
         : q.type === "closest"
           ? diff(p) <= best
-          : q.type === "number"
-            ? diff(p) <= (q.tolerance || 0)
-            : q.type === "order"
-              ? value ===
-                JSON.stringify(
-                  q.ordered ?? g.deck[(g.cursor - 1) % g.deck.length].options,
-                )
-              : q.type === "text"
-                ? q.answer
-                    .split(";")
-                    .some((a) => normalize(a) === normalize(value))
-                : value === q.answer;
+          : value === q.answer;
     if (ok) {
       g.correct.push(p.id);
       p.total++;

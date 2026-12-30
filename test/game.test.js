@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { seed } from "../seed.js";
+import { seed, upgradeChoices } from "../seed.js";
 import { catalog, estimate, questionUsage, schedule } from "../setup.js";
 import { replay, shortest } from "../hanoi.js";
 import {
@@ -104,6 +104,46 @@ test("wildcards respect future categories and previous game avoidance is best ef
   assert.deepEqual(ordered.previousIds, []);
   ask(ordered);
   assert.equal(ordered.q.id, b.id);
+});
+test("all quiz questions provide choices, including upgraded free text, numbers and sequences", () => {
+  const quiz = seed().questions.filter(
+    (q) => !["hanoi", "grid"].includes(q.type),
+  );
+  assert.equal(quiz.length, 160);
+  for (const q of quiz) {
+    assert.ok(["choice", "closest"].includes(q.type));
+    assert.ok(q.options.length >= 2 && q.options.includes(q.answer));
+    assert.equal(upgradeChoices(q), false);
+  }
+  for (const item of [
+    { type: "text", answer: "gul;gult", options: [] },
+    { type: "number", answer: "13", options: [] },
+    { type: "closest", answer: "1905", options: [] },
+    { type: "order", answer: "A → B → C", options: ["A", "B", "C"] },
+  ]) {
+    const q = { ...quiz[0], ...item };
+    assert(upgradeChoices(q));
+    validate(q);
+    assert.equal(q.id, quiz[0].id);
+    assert.equal(q.answer, item.answer.split(";")[0]);
+    assert.equal(upgradeChoices(q), false);
+  }
+});
+test("nearest wins only accepts the displayed values and still scores by distance", () => {
+  const q = seed().questions.find((q) => q.type === "closest");
+  const g = { players: [{ id: "a" }, { id: "b" }] };
+  start(g, { questions: [q], rules: [] }, config);
+  assert.throws(
+    () => submit(g, g.players[0], g.turn, "999999"),
+    /svaralternativ/,
+  );
+  const wrong = q.options
+    .filter((x) => x !== q.answer)
+    .sort((a, b) => Math.abs(a - q.answer) - Math.abs(b - q.answer));
+  submit(g, g.players[0], g.turn, wrong[0]);
+  submit(g, g.players[1], g.turn, wrong.at(-1));
+  reveal(g, () => true);
+  assert.deepEqual(g.correct, ["a"]);
 });
 test("solo plays each round and final once without elimination or a loser", () => {
   const bank = seed();
@@ -575,6 +615,12 @@ test(
     });
     const one = players[0];
     const game = await one.send("watch", code);
+    const layouts = await Promise.all(
+      players.map(async (p) => (await p.send("watch", code)).q.options),
+    );
+    assert.equal(new Set(layouts.map((x) => JSON.stringify(x))).size, 20);
+    for (const answers of layouts)
+      assert.deepEqual([...answers].sort(), [...game.q.options].sort());
     assert.equal(game.q.source, null);
     assert.equal(game.q.answer, null);
     await one.send("answer", code, { turn: game.turn, value: "12" });
@@ -584,6 +630,7 @@ test(
     const back = await client(one.cookie);
     const restored = await back.send("watch", code);
     assert.equal(restored.me, game.me);
+    assert.deepEqual(restored.q.options, game.q.options);
     assert.equal(restored.mine, "12");
     assert(restored.paused > 0);
     const host = await client(tv.cookie);
@@ -769,6 +816,11 @@ test(
     await tv.getByText(/1 straff/).waitFor();
     await tv.getByText("Start spillet").click();
     await phones[0].locator(".question").waitFor();
+    const options = await Promise.all(
+      phones.map((p) => p.locator(".choices button").allTextContents()),
+    );
+    assert.equal(new Set(options.map((o) => JSON.stringify(o))).size, 3);
+    assert.equal(await phones[0].locator("form input").count(), 0);
     assert.match(
       await phones[0].locator(".eyebrow").innerText(),
       /Norge rundt/i,

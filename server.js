@@ -15,12 +15,13 @@ import { resolve } from "node:path";
 import QRCode from "qrcode";
 import { parse } from "csv-parse/sync";
 import { stringify } from "csv-stringify/sync";
-import { seed, hanoiQuestion } from "./seed.js";
+import { seed, hanoiQuestion, upgradeChoices } from "./seed.js";
 import { catalog, schedule, stageError } from "./setup.js";
 import {
   check,
   validate,
   validateSetup,
+  dealOptions,
   answered,
   playing,
   start,
@@ -63,6 +64,7 @@ function upgradeRules(rules) {
   }
 }
 upgradeRules(content.rules);
+if (content.questions.map(upgradeChoices).some(Boolean)) content.version++;
 save("content", content);
 let admins = load("admins") || {};
 function account(name, password) {
@@ -200,7 +202,10 @@ app.post("/api/admin/content", async (req) => {
         list.every((item) => typeof item.id === "string" && item.id) &&
         new Set(list.map((item) => item.id)).size === list.length,
     );
-  questions.forEach(validate);
+  questions.forEach((q) => {
+    upgradeChoices(q);
+    validate(q);
+  });
   presets.forEach(validateSetup);
   const items = catalog(questions);
   for (const preset of presets) {
@@ -288,6 +293,7 @@ app.post("/api/admin/import", async (req) => {
         };
         q.tiles = +row.tiles || 0;
         q.disks = +row.disks || 0;
+        upgradeChoices(q);
         validate(q);
         const key = q.text.trim().toLowerCase();
         if (seen.has(key)) {
@@ -382,7 +388,9 @@ function view(g, key) {
       type: q.type,
       tiles: q.tiles,
       disks: q.disks,
-      options: ["order", "choice"].includes(q.type) ? q.options : [],
+      options: ["choice", "closest"].includes(q.type)
+        ? (g.optionOrders?.[me?.id] ?? q.options)
+        : [],
       pattern: me && g.phase === "preview" ? q.answer : null,
       image: q.image,
       category: q.category,
@@ -423,6 +431,16 @@ for (const { value } of db
   .all()) {
   const g = JSON.parse(value);
   upgradeRules(g.rules);
+  g.deck?.forEach(upgradeChoices);
+  if (g.q && !g.optionOrders) {
+    const oldType = g.q.type;
+    upgradeChoices(g.q);
+    if (oldType === "order") {
+      for (const [id, value] of Object.entries(g.answers))
+        g.answers[id] = JSON.parse(value).join(" → ");
+    }
+    dealOptions(g);
+  }
   if (Date.now() - g.updated > 86400000) {
     db.prepare("DELETE FROM store WHERE key=?").run("room:" + g.code);
     continue;
