@@ -49,7 +49,7 @@ Enkelte spørsmål og praktiske oppgaver har egen tidsfrist. Under **Beregn spil
 4. Legg til eller dupliser runder og fyll ut finalen. Hver runde må ha 1–20 oppgaver. Spillet går til finalen når to spillere gjenstår. Trengs det flere runder, begynner spillet på første runde igjen.
 5. Velg **Straffer**, kryss av for ønskede oppgaver per hendelse og trykk **Lagre spilloppsett**. Vertene kan velge spillet på forsiden og i venterommet.
 
-Ved omspill erstattes håndplukkede spørsmål med nye spørsmål fra samme kategori hvis mulig, ellers fra hele quizbanken.
+Ved omspill og **Bytt spørsmål** erstattes håndplukkede spørsmål med nye spørsmål fra samme kategori hvis mulig, ellers fra hele quizbanken. **Gjenta spørsmål** beholder spørsmålet.
 
 ### Tilfeldig trekking
 
@@ -61,7 +61,7 @@ Spillet holder oversikt over hvilke spørsmål som er vist, også i omspill og f
 
 ## Poeng, omspill og finale
 
-- **Vanlige spørsmål:** Riktig svar gir 1 poeng. Feil svar eller ingen svar gir 0. På «Nærmest vinner» får alle som er like nær fasiten, poeng hvis ingen er nærmere.
+- **Vanlige spørsmål:** Riktig svar gir 1 poeng. Feil svar eller ingen svar gir 0. På «Nærmest vinner» får alle som konkurrerer og er like nær fasiten, poeng hvis ingen er nærmere. De som spiller for moro skyld får bare registrert riktig svar ved eksakt treff, uten konkurransepoeng.
 - **Etter hver runde:** Én eller flere av spillerne med flest poeng blir trygge. Resten starter neste runde med 0 poeng.
 - **Ved poenglikhet:** Hvis det er uavgjort om hvem som slipper unna, får de som står likt, ekstra spørsmål til det er avgjort.
 - **Finalen:** De to siste starter på likt. Den med flest finalepoeng slipper unna. Den andre blir **Gjengens Dummeste**.

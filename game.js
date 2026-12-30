@@ -257,7 +257,7 @@ function reservations(g) {
   return { fixed, needed };
 }
 
-function drawQuestion(g, slot, random) {
+function drawQuestion(g, slot, random, exclude) {
   // JSON-safe counters, in last-seen order, survive disconnects and restarts.
   const counts = new Map(g.drawCounts);
   let question;
@@ -282,6 +282,7 @@ function drawQuestion(g, slot, random) {
       const subset = candidates.filter(test);
       if (subset.length) candidates = subset;
     }
+    prefer((q) => q.id !== exclude);
     prefer((q) => !fixed.has(q.id));
     const min = candidates.reduce(
       (n, q) => Math.min(n, counts.get(q.id) ?? 0),
@@ -307,7 +308,7 @@ function drawQuestion(g, slot, random) {
   return question;
 }
 
-export function ask(g, repeat = false) {
+export function ask(g, repeat = false, replace = false) {
   if (!repeat) {
     g.number++;
     // Older saved games have the original deck and no explicit slot order.
@@ -322,11 +323,12 @@ export function ask(g, repeat = false) {
         : "quiz";
     const block = g.sequence?.[(g.number - 1) % g.sequence.length];
     let slot = block?.slot ?? order?.[g.number - 1] ?? fallback;
-    // A revealed hand-picked answer must not decide the tie on every retry.
-    if (g.tie && slot.startsWith("q:")) {
+    // A swap or tiebreaker replaces only this turn, never the saved block.
+    if ((g.tie || replace) && slot.startsWith("q:")) {
       const category = g.deck.find((q) => q.id === slot.slice(2))?.category;
+      const { fixed } = reservations(g);
       slot = g.deck.some(
-        (q) => q.category === category && q.id !== slot.slice(2),
+        (q) => q.category === category && q.id !== g.q?.id && !fixed.has(q.id),
       )
         ? "cat:" + category
         : "quiz";
@@ -339,7 +341,14 @@ export function ask(g, repeat = false) {
       [q] = tasks.splice(index, 1);
       tasks.push(q);
     } else {
-      q = drawQuestion(g, slot, block?.random ?? g.config.random ?? true);
+      q = drawQuestion(
+        g,
+        slot,
+        block?.random ?? g.config.random ?? true,
+        replace ? g.q?.id : undefined,
+      );
+      if (replace)
+        check(q.id !== g.q?.id, "Det finnes ingen andre spørsmål i utvalget.");
     }
     const previous = g.q?.answer;
     g.q = {
@@ -474,7 +483,7 @@ export function reveal(g, online) {
       q.type === "hanoi"
         ? replay(q.disks, value)?.C.length === q.disks
         : q.type === "closest"
-          ? diff(p) <= best
+          ? diff(p) === 0 || (eligible.includes(p) && diff(p) === best)
           : value === q.answer;
     if (ok) {
       g.correct.push(p.id);

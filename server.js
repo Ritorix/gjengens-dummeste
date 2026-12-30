@@ -597,7 +597,7 @@ function action(s, a) {
         check(["question", "reveal"].includes(g.phase));
         if (g.phase === "reveal") undoReveal(g);
         if (a.type === "skipQuestion") g.number--;
-        ask(g, a.type === "repeat");
+        ask(g, a.type === "repeat", a.type === "skipQuestion");
         break;
       }
       case "reset":

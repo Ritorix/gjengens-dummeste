@@ -260,6 +260,45 @@ test("a preset restricts penalties, validates references and times practical tas
     /mangler/,
   );
 });
+test("safe players need an exact answer in nearest wins, even when finalists time out", () => {
+  for (const exact of [false, true]) {
+    const g = { players: ["a", "b", "c"].map((id) => ({ id, name: id })) };
+    start(g, seed(), { ...config, categories: ["Nærmest vinner"] });
+    const p = g.players[0];
+    submit(g, p, g.turn, g.q.answer);
+    reveal(g, () => true);
+    next(g);
+    next(g);
+    assert(g.final && p.safe);
+    submit(
+      g,
+      p,
+      g.turn,
+      exact ? g.q.answer : g.q.options.find((x) => x !== g.q.answer),
+    );
+    reveal(g, () => true);
+    assert.deepEqual(g.correct, exact ? ["a"] : []);
+    assert.equal(p.total, exact ? 2 : 1);
+    assert.equal(p.score, 0);
+  }
+});
+test("default clock options migrate once without overwriting custom choices", () => {
+  const clocks = seed().questions.filter((q) => q.category === "Klokka");
+  assert.equal(clocks.length, 15);
+  for (const q of clocks) {
+    assert(q.options.every((x) => Number(x) % 5 === 0));
+    const legacy = { ...q, type: "number", options: [] };
+    assert(upgradeChoices(legacy));
+    assert.deepEqual(legacy.options, q.options);
+    assert(!upgradeChoices(legacy));
+  }
+  const old = { ...clocks[0], options: ["80", "81", "83", "78"] };
+  assert(upgradeChoices(old));
+  assert.deepEqual(old.options, clocks[0].options);
+  const edited = { ...old, options: ["80", "65", "83", "78"] };
+  assert(!upgradeChoices(edited));
+  assert.equal(edited.options[1], "65");
+});
 test("a tie after a hand-picked question draws a fresh question from its category", () => {
   const bank = seed();
   const game = { players: ["a", "b", "c"].map((id) => ({ id, name: id })) };
@@ -598,7 +637,15 @@ test(
       name: "Replay",
       categories: [content.questions[0].category],
     };
-    content.presets.push(preset);
+    const fixed = {
+      ...config,
+      id: "fixed",
+      name: "Fixed",
+      stages: content.questions
+        .slice(0, 2)
+        .map((q) => [{ slot: "q:" + q.id, count: 1 }]),
+    };
+    content.presets.push(preset, fixed);
     assert.equal(
       (
         await fetch(url + "/api/admin/content", {
@@ -666,6 +713,18 @@ test(
       await c.send(type, single.code, { rev, ...extra });
       return c.send("watch", single.code);
     }
+    const original = await act(host, "start", { config: fixed });
+    await act(host, "reveal");
+    const swapped = await act(host, "skipQuestion");
+    assert.equal(swapped.number, original.number);
+    assert.equal(swapped.q.category, original.q.category);
+    assert.notEqual(swapped.q.text, original.q.text);
+    assert.notEqual(swapped.q.text, content.questions[1].text);
+    assert.equal((await act(host, "repeat")).q.text, swapped.q.text);
+    await act(host, "reveal");
+    await act(host, "next");
+    assert.equal((await act(host, "next")).q.text, content.questions[1].text);
+    await act(host, "reset");
     const first = await act(host, "start", { config: preset });
     await act(host, "reveal");
     await act(host, "next");
@@ -827,7 +886,26 @@ test(
     );
     await phones[0].reload();
     await phones[0].locator(".question").waitFor();
-    await tv.getByText("Vis svar").click();
+    assert.deepEqual(
+      await phones[0].locator(".choices button").allTextContents(),
+      options[0],
+    );
+    const prompt = await phones[0].locator(".question").innerText();
+    const question = seed().questions.find(
+      (q) => q.category === "Norge rundt" && prompt.includes(q.text),
+    );
+    assert.ok(question, prompt);
+    for (const [i, p] of phones.entries()) {
+      const choice =
+        i === 2
+          ? question.options.find((x) => x !== question.answer)
+          : question.answer;
+      await p.locator(".choices button").filter({ hasText: choice }).click();
+      if (i < 2) await p.getByText("Svar registrert!").waitFor();
+    }
+    // The last submission automatically reveals the answer on every screen.
+    await tv.getByText("2 av 3 svarte riktig").waitFor();
+    await phones[2].getByText("Feil svar", { exact: true }).waitFor();
     for (const p of phones) await p.locator(".source").waitFor();
     for (const p of [tv, ...phones]) {
       const source = p.getByRole("link", { name: "Kilde", exact: true });

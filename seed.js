@@ -24,8 +24,54 @@ const alternatives = new Map([
   ["1994", ["1988", "1992", "1998"]],
 ]);
 
+// Only update known defaults, including the first multiple-choice conversion.
+function refineDefault(q) {
+  if (q.pack !== "Gjengens favoritter" || q.type !== "choice") return false;
+  if (q.text === "Norges nasjonalfugl" && q.answer === "fossekall") {
+    q.text = "Hvilken fugl er Norges nasjonalfugl?";
+  } else if (q.text === "Hovedstaden i Norge" && q.answer === "Oslo") {
+    q.text = "Hva er hovedstaden i Norge?";
+  } else if (
+    q.text === "Hva er et hattrick i fotball?" &&
+    q.answer === "Tre mål av samme spiller"
+  ) {
+    q.text = "Hva må til for å få et hattrick i én og samme fotballkamp?";
+  } else if (q.category === "Klokka") {
+    const match = /^Hvor mange minutter er (\d+) t og (\d+) min\?$/.exec(
+      q.text,
+    );
+    if (!match) return false;
+    const hours = Number(match[1]),
+      minutes = Number(match[2]);
+    const n = hours * 60 + minutes;
+    const old =
+      hours < 10 ? [n, n + 1, n + 3, n - 2] : [n, n - 2, n - 1, n - 3];
+    if (
+      hours < 1 ||
+      hours > 15 ||
+      minutes !== ((hours % 7) + 3) * 5 ||
+      q.answer !== String(n) ||
+      !q.options?.length ||
+      q.options.length !== 4 ||
+      !old.every((value, i) => q.options[i] === String(value))
+    )
+      return false;
+    const offsets = [
+      [-60, -5, 10],
+      [-10, 5, 60],
+      [-30, -10, -5],
+      [5, 15, 30],
+    ];
+    q.options = [n, ...offsets[hours % 4].map((delta) => n + delta)].map(
+      String,
+    );
+  } else return false;
+  return true;
+}
+
 // Convert legacy banks in place so presets, overrides and sources retain their IDs.
 export function upgradeChoices(q) {
+  if (q.type === "choice") return refineDefault(q);
   if (q.type === "closest" && q.options?.length >= 2) return false;
   if (!["text", "number", "order", "closest"].includes(q.type)) return false;
   const aliases =
@@ -74,6 +120,7 @@ export function upgradeChoices(q) {
   ];
   q.answer = answer;
   if (q.type !== "closest") q.type = "choice";
+  refineDefault(q);
   return true;
 }
 

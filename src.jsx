@@ -778,7 +778,10 @@ function Game({ g, act, offset, online }) {
                             <HanoiSolution key={g.turn} q={g.q} mine={g.mine} />
                           </>
                         ) : (
-                          <h2 className="good">{g.q.answer}</h2>
+                          <h2 className="good">
+                            {g.q.type === "closest" && "Fasit: "}
+                            {g.q.answer}
+                          </h2>
                         )}
                         {g.q.explanation && <p>{g.q.explanation}</p>}
                         <a
@@ -794,14 +797,28 @@ function Game({ g, act, offset, online }) {
                     {me && (
                       <h3>
                         {g.correct.includes(me.id)
-                          ? "Riktig!"
+                          ? g.q.type === "closest" && g.mine !== g.q.answer
+                            ? `Du var nærmest med ${g.mine}!`
+                            : "Riktig!"
                           : g.mine
                             ? "Feil svar"
                             : "Ingen svar registrert"}
                       </h3>
                     )}
                     <p>
-                      {g.correct.length} av {g.players.length} svarte riktig
+                      {g.q.type === "closest"
+                        ? `Poeng for nærmeste svar: ${
+                            g.players
+                              .filter(
+                                (p) =>
+                                  !p.safe &&
+                                  (!g.tie || g.tie.includes(p.id)) &&
+                                  g.correct.includes(p.id),
+                              )
+                              .map((p) => p.name)
+                              .join(", ") || "Ingen"
+                          }`
+                        : `${g.correct.length} av ${g.players.length} svarte riktig`}
                     </p>
                   </>
                 ) : (
