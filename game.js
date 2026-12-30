@@ -266,10 +266,16 @@ function drawQuestion(g, slot, random, exclude) {
   } else {
     const { fixed, needed } = reservations(g);
     const previous = new Set(g.previousIds);
-    const any = slot === "quiz";
-    const pool = any
-      ? g.deck
-      : g.deck.filter((q) => q.category === slot.slice(4));
+    // An extra question must not exhaust the next scheduled category.
+    const category = slot.slice(4);
+    const any =
+      slot === "quiz" ||
+      (g.tie &&
+        g.deck.filter(
+          (q) =>
+            q.category === category && !counts.has(q.id) && !fixed.has(q.id),
+        ).length <= (needed.get(category) ?? 0));
+    const pool = any ? g.deck : g.deck.filter((q) => q.category === category);
     check(pool.length, "Oppgaven finnes ikke lenger.");
     const free = new Map();
     for (const q of pool) {
@@ -294,10 +300,8 @@ function drawQuestion(g, slot, random, exclude) {
     const eligible = new Set(pool.map((q) => q.id));
     const last = [...counts.keys()].reverse().find((id) => eligible.has(id));
     prefer((q) => q.id !== last);
-    if (random) {
-      prefer((q) => !previous.has(q.id));
-      if (!counts.size) prefer((q) => q.id !== g.previousIds?.at(-1));
-    }
+    prefer((q) => !previous.has(q.id));
+    if (!counts.size) prefer((q) => q.id !== g.previousIds?.at(-1));
     question = candidates[random ? randomInt(candidates.length) : 0];
   }
   check(question, "Oppgaven finnes ikke lenger.");
@@ -332,6 +336,17 @@ export function ask(g, repeat = false, replace = false) {
       )
         ? "cat:" + category
         : "quiz";
+    }
+    // Swapping a fixed task is a one-turn override. Leave its block intact.
+    if (replace && (slot === "task" || slot.startsWith("id:"))) {
+      const other = tasks.find((t) => t.id !== g.q.id);
+      if (other) slot = "id:" + other.id;
+      else if (g.deck.length) slot = "quiz";
+      else
+        check(
+          g.q.type === "grid",
+          "Det finnes ingen andre oppgaver i utvalget.",
+        );
     }
     let q;
     if (slot === "task" || slot.startsWith("id:")) {
@@ -501,7 +516,12 @@ export function reveal(g, online) {
     return;
   for (const p of g.players) {
     if (!answered(g, p)) {
-      if (online(p) && !g.absent.includes(p.id)) prompt(g, "timeout", p);
+      if (
+        (!g.tie || eligible.includes(p)) &&
+        online(p) &&
+        !g.absent.includes(p.id)
+      )
+        prompt(g, "timeout", p);
     } else if (!g.correct.includes(p.id)) prompt(g, "wrong", p);
   }
 }

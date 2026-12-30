@@ -105,6 +105,86 @@ test("wildcards respect future categories and previous game avoidance is best ef
   ask(ordered);
   assert.equal(ordered.q.id, b.id);
 });
+test("ordered seven-question finals avoid the last game on the same TV", () => {
+  const bank = seed();
+  const ordered = [{ slot: "quiz", count: 7, random: false }];
+  const settings = {
+    ...config,
+    random: true,
+    avoidPrevious: true,
+    stages: [ordered, ordered],
+  };
+  function play(ids) {
+    const g = {
+      players: [
+        { id: "a", name: "A" },
+        { id: "b", name: "B" },
+      ],
+      lastGame: { ids },
+    };
+    start(g, bank, settings);
+    while (g.phase !== "done") {
+      assert(g.final && g.number <= 7);
+      submit(g, g.players[0], g.turn, g.q.answer);
+      reveal(g, () => true);
+      next(g);
+    }
+    return g.drawCounts.map(([id]) => id);
+  }
+  const first = play([]);
+  assert.deepEqual(
+    first,
+    bank.questions.slice(0, 7).map((q) => q.id),
+  );
+  assert.deepEqual(
+    play(first),
+    bank.questions.slice(7, 14).map((q) => q.id),
+  );
+  settings.avoidPrevious = false;
+  assert.deepEqual(play(first), first);
+});
+test("tiebreakers use fresh questions without consuming the reserved finale", () => {
+  const bank = seed();
+  const category = bank.questions[0].category;
+  const reserved = bank.questions[5];
+  const g = { players: ["a", "b", "c"].map((id) => ({ id, name: id })) };
+  start(g, bank, {
+    ...config,
+    stages: [
+      [{ slot: "cat:" + category, count: 1 }],
+      [{ slot: "q:" + reserved.id, count: 1 }],
+    ],
+  });
+  const seen = new Set();
+  for (let i = 0; i < 10; i++) {
+    assert.equal(g.q.category === category, i < 5);
+    assert(!seen.has(g.q.id));
+    assert.notEqual(g.q.id, reserved.id);
+    seen.add(g.q.id);
+    if (i === 9) submit(g, g.players[0], g.turn, g.q.answer);
+    reveal(g, () => true);
+    next(g);
+  }
+  next(g);
+  assert.equal(g.q.id, reserved.id);
+});
+test("swapping Hanoi changes the task but leaves the next fixed Hanoi intact", () => {
+  const bank = seed();
+  const hanoi = bank.questions.find((q) => q.type === "hanoi");
+  const block = { slot: "id:" + hanoi.id, count: 1 };
+  const g = { players: [{ id: "a" }] };
+  start(g, bank, { ...config, stages: [[block], [block]] });
+  assert.equal(g.q.id, hanoi.id);
+  g.number--;
+  ask(g, false, true);
+  assert.equal(g.q.type, "grid");
+  assert.equal(g.number, 1);
+  hideGrid(g);
+  reveal(g, () => true);
+  next(g);
+  next(g);
+  assert.equal(g.q.id, hanoi.id);
+});
 test("all quiz questions provide choices, including upgraded free text, numbers and sequences", () => {
   const quiz = seed().questions.filter(
     (q) => !["hanoi", "grid"].includes(q.type),
@@ -701,6 +781,39 @@ test(
     const recovered = await replacement.send("watch", code);
     assert.equal(recovered.me, game.me);
     assert.equal(recovered.mine, "12");
+
+    // Two players tie while a third connected phone sits out the tiebreaker.
+    const room = await host.send("create");
+    await host.send("watch", room.code);
+    const trio = await Promise.all([client(), client(), client()]);
+    for (const [i, c] of trio.entries()) {
+      await c.send("watch", room.code);
+      await c.send("join", room.code, { name: `Tie ${i}`, avatar: "🐸" });
+    }
+    const watch = () => host.send("watch", room.code);
+    await host.send("start", room.code, {
+      config: content.presets[0],
+      rev: (await watch()).rev,
+    });
+    const initial = await watch();
+    for (const [i, c] of trio.entries())
+      await c.send("answer", room.code, {
+        turn: initial.turn,
+        value: i === 2 ? "1" : "12",
+      });
+    await host.send("next", room.code, { rev: (await watch()).rev });
+    const tie = await watch();
+    assert.equal(tie.tie.length, 2);
+    const correct = content.questions.find((q) => q.text === tie.q.text).answer;
+    await trio[0].send("answer", room.code, { turn: tie.turn, value: correct });
+    assert.equal((await watch()).phase, "question");
+    await trio[1].send("answer", room.code, {
+      turn: tie.turn,
+      value: tie.q.options.find((x) => x !== correct),
+    });
+    const shown = await watch();
+    assert.equal(shown.phase, "reveal");
+    assert(!shown.prompts.some((p) => p.id === shown.players[2].id));
 
     // Finish a short game, restart the server, then replay on the same TV.
     const single = await host.send("create");

@@ -211,7 +211,7 @@ export default function GameBuilder({ initial, data, events, save, close }) {
           </label>
         </div>
         <small>
-          Ved tilfeldig trekking prioriteres spørsmål som ikke ble vist i
+          Valget gjelder også når tilfeldig trekking er slått av. Spillet husker
           forrige fullførte spill på denne skjermen. Håndplukkede spørsmål
           beholder plassen sin.
         </small>

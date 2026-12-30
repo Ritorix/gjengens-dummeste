@@ -57,13 +57,13 @@ Ved omspill og **Bytt spørsmål** erstattes håndplukkede spørsmål med nye sp
 
 Spillet holder oversikt over hvilke spørsmål som er vist, også i omspill og finale. Det sparer håndplukkede spørsmål til den valgte plassen så langt det er mulig. Når en kategori er tom, starter en ny trekning. Telleren ved kategorien viser hvor mange spørsmål du har valgt akkurat der. Et eget varsel under finalen tar med alle rundene ved valgt antall spillere, uten omspill.
 
-**Unngå spørsmål fra forrige spill** er på som standard. Ved tilfeldig trekking prioriteres spørsmål som ikke var med i forrige fullførte spill på samme vertsskjerm. Dette gjelder både **Spill igjen** og nye rom i samme nettleser så lenge det forrige rommet er lagret. Er det for få nye spørsmål, brukes gamle om igjen. Å gjenta en oppgave fra vertskontrollene gir samme oppgave.
+**Unngå spørsmål fra forrige spill** er på som standard. Spillet prioriterer spørsmål som ikke var med i forrige fullførte spill på samme vertsskjerm, også ved fast rekkefølge. Dette gjelder både **Spill igjen** og nye rom i samme nettleser så lenge det forrige rommet er lagret. Er det for få nye spørsmål, brukes gamle om igjen. Å gjenta en oppgave fra vertskontrollene gir samme oppgave. **Bytt spørsmål** på en praktisk oppgave velger en annen oppgave, eller et quizspørsmål dersom ingen annen praktisk oppgave er tilgjengelig.
 
 ## Poeng, omspill og finale
 
 - **Vanlige spørsmål:** Riktig svar gir 1 poeng. Feil svar eller ingen svar gir 0. På «Nærmest vinner» får alle som konkurrerer og er like nær fasiten, poeng hvis ingen er nærmere. De som spiller for moro skyld får bare registrert riktig svar ved eksakt treff, uten konkurransepoeng.
 - **Etter hver runde:** Én eller flere av spillerne med flest poeng blir trygge. Resten starter neste runde med 0 poeng.
-- **Ved poenglikhet:** Hvis det er uavgjort om hvem som slipper unna, får de som står likt, ekstra spørsmål til det er avgjort.
+- **Ved poenglikhet:** Hvis det er uavgjort om hvem som slipper unna, får de som står likt, ekstra spørsmål til det er avgjort. Når kategorien er brukt opp eller resten trengs senere, hentes spørsmål fra resten av spillutvalget. Fasiten vises straks alle i omspillet har svart. Andre får ingen tidsstraff for å stå over.
 - **Finalen:** De to siste starter på likt. Den med flest finalepoeng slipper unna. Den andre blir **Gjengens Dummeste**.
 
 **Eksempel:** Fire venner spiller. Kari får flest poeng i første runde og er trygg. I neste runde slipper Ola unna. Emil og Ida møtes i finalen. Ida vinner 4–3, så Emil får tittelen.

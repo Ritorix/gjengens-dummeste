@@ -555,6 +555,9 @@ function Answer({ g, offset, online }) {
   );
   const [error, fail] = useState("");
   const q = g.q;
+  const respondents = g.tie
+    ? g.players.filter((p) => g.tie.includes(p.id))
+    : g.players;
   const remaining = g.paused ?? Math.max(0, g.deadline - now - offset);
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 100);
@@ -655,8 +658,8 @@ function Answer({ g, offset, online }) {
       )}
       {error && <p>{error}</p>}
       <small>
-        {g.players.filter((p) => p.answered).length} av {g.players.length} har
-        svart
+        {respondents.filter((p) => p.answered).length} av {respondents.length}{" "}
+        har svart
       </small>
     </>
   );

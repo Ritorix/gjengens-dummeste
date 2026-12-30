@@ -525,9 +525,10 @@ function action(s, a) {
     submit(g, p, a.turn, a.value, receivedAt);
     if (
       playing(g).every((x) => answered(g, x)) &&
-      g.players.every((x) =>
-        x.safe ? !online(g, x) || answered(g, x) : answered(g, x),
-      )
+      (g.tie ||
+        g.players.every((x) =>
+          x.safe ? !online(g, x) || answered(g, x) : answered(g, x),
+        ))
     )
       reveal(g, (x) => online(g, x));
   } else {
