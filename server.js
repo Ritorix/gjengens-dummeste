@@ -19,6 +19,7 @@ import { seed, hanoiQuestion, upgradeChoices } from "./seed.js";
 import { catalog, schedule, stageError } from "./setup.js";
 import {
   check,
+  ValidationError,
   validate,
   validateSetup,
   dealOptions,
@@ -69,7 +70,11 @@ save("content", content);
 let admins = load("admins") || {};
 function account(name, password) {
   check(
-    /^[\w.-]{1,40}$/.test(name) && password?.length >= 10,
+    typeof name === "string" &&
+      name !== "__proto__" &&
+      /^[\w.-]{1,40}$/.test(name) &&
+      typeof password === "string" &&
+      password.length >= 10,
     "Bruk et kort brukernavn og minst 10 tegn i passordet.",
   );
   const salt = randomUUID();
@@ -84,6 +89,22 @@ const app = Fastify({ bodyLimit: 8 * 1024 * 1024 });
 const origin = process.env.PUBLIC_URL
   ? new URL(process.env.PUBLIC_URL).origin
   : null;
+const secure = origin?.startsWith("https:");
+const policy = [
+  "default-src 'self'",
+  "base-uri 'none'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  `connect-src 'self'${origin ? " " + origin.replace(/^http/, "ws") : ""}`,
+].join("; ");
+const publicError = (err) =>
+  err instanceof ValidationError
+    ? err.message
+    : "Kunne ikke fullføre forespørselen.";
 const cookie = (req, name) =>
   req.headers.cookie
     ?.split("; ")
@@ -98,7 +119,7 @@ const device = (req) => {
 const setCookie = (reply, name, value, age) =>
   reply.header(
     "Set-Cookie",
-    `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${origin?.startsWith("https:") ? "; Secure" : ""}`,
+    `${name}=${value}; Path=/; HttpOnly; SameSite=${name === "admin" ? "Strict" : "Lax"}; Max-Age=${age}${secure ? "; Secure" : ""}`,
   );
 const sessions = new Map(),
   attempts = new Map();
@@ -113,8 +134,12 @@ const sameOrigin = (req) =>
   req.headers.origin === (origin || `http://${req.headers.host}`);
 app.addHook("onRequest", async (req, reply) => {
   reply
+    .header("Content-Security-Policy", policy)
+    .header("Referrer-Policy", "no-referrer")
+    .header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     .header("X-Content-Type-Options", "nosniff")
     .header("X-Frame-Options", "DENY");
+  if (secure) reply.header("Strict-Transport-Security", "max-age=31536000");
   if (req.url.startsWith("/api/")) reply.header("Cache-Control", "no-store");
   if (req.method === "POST" && !sameOrigin(req))
     return reply.code(403).send({ error: "Sjekk PUBLIC_URL." });
@@ -122,7 +147,9 @@ app.addHook("onRequest", async (req, reply) => {
     return reply.code(401).send({ error: "Logg inn på nytt." });
 });
 app.setErrorHandler((err, req, reply) =>
-  reply.code(err.statusCode || 400).send({ error: err.message }),
+  reply
+    .code(err.statusCode || (err instanceof ValidationError ? 400 : 500))
+    .send({ error: publicError(err) }),
 );
 await app.register(serve, { root: resolve("dist") });
 await app.register(serve, {
@@ -144,8 +171,12 @@ app.get("/api/session", async (req, res) => {
     configured: !!Object.keys(admins).length,
   };
 });
-app.post("/api/login", async (req, res) => {
-  const { name, password } = req.body;
+app.post("/api/login", { bodyLimit: 16384 }, async (req, res) => {
+  const { name, password } = req.body ?? {};
+  check(
+    typeof name === "string" && typeof password === "string",
+    "Feil brukernavn eller passord.",
+  );
   const key = device(req);
   const global = (attempts.get("all") || []).filter(
     (t) => t > Date.now() - 60000,
@@ -167,6 +198,7 @@ app.post("/api/login", async (req, res) => {
     "Feil brukernavn eller passord.",
   );
   const token = secret();
+  sessions.delete(cookie(req, "admin"));
   sessions.set(token, { name, hash: entry.hash, until: Date.now() + 43200000 });
   setCookie(res, "admin", token, 43200);
   return { name };
@@ -183,11 +215,14 @@ app.get("/api/admin/content", async () => ({
 }));
 app.post("/api/admin/users", async (req) => {
   const { name, password, remove } = req.body;
+  check(typeof name === "string", "Ugyldig brukernavn.");
   if (remove) {
     check(name !== admin(req));
     delete admins[name];
     save("admins", admins);
   } else account(name, password);
+  for (const [token, session] of sessions)
+    if (session.name === name) sessions.delete(token);
   return Object.keys(admins);
 });
 app.post("/api/admin/content", async (req) => {
@@ -227,12 +262,24 @@ app.post("/api/admin/content", async (req) => {
   return updated;
 });
 app.post("/api/admin/image", async (req) => {
+  check(typeof req.body?.image === "string", "Velg en bildefil.");
   const [, ext, data] =
     req.body.image.match(/^data:image\/(jpeg|png|webp);base64,([\w+/=]+)$/) ||
     [];
   check(data, "Bruk PNG, JPEG eller WebP.");
+  const bytes = Buffer.from(data, "base64");
+  const signature = {
+    png: "89504e470d0a1a0a",
+    jpeg: "ffd8ff",
+    webp: "52494646",
+  }[ext];
+  check(
+    bytes.subarray(0, signature.length / 2).toString("hex") === signature &&
+      (ext !== "webp" || bytes.subarray(8, 12).toString("hex") === "57454250"),
+    "Bildeinnholdet passer ikke med filtypen.",
+  );
   const path = `/images/${randomUUID()}.${ext}`;
-  writeFileSync(dir + path, Buffer.from(data, "base64"));
+  writeFileSync(dir + path, bytes, { flag: "wx" });
   return { path };
 });
 const columns = [
@@ -303,7 +350,9 @@ app.post("/api/admin/import", async (req) => {
         seen.add(key);
         return q;
       } catch (e) {
-        throw Error(`Rad ${i + 2}: ${e.message}`);
+        throw new ValidationError(
+          `Rad ${i + 2}: ${e instanceof ValidationError ? e.message : "Ugyldig format."}`,
+        );
       }
     })
     .filter(Boolean);
@@ -636,7 +685,7 @@ io.on("connection", (s) => {
     try {
       cb(action(s, a) || {});
     } catch (e) {
-      cb({ error: e.message });
+      cb({ error: publicError(e) });
     }
   });
   s.on("disconnect", () => {

@@ -571,6 +571,9 @@ async function dockerServer(t) {
   const id = docker(
     "run",
     "-d",
+    "--read-only",
+    "--cap-drop=ALL",
+    "--security-opt=no-new-privileges",
     "-p",
     `127.0.0.1:${port}:3000`,
     "-v",
@@ -644,6 +647,58 @@ async function server(t) {
     },
   };
 }
+test("browser policy, admin session lifecycle and image formats", async (t) => {
+  const { url } = await server(t);
+  const page = await fetch(url);
+  assert.match(
+    page.headers.get("content-security-policy"),
+    /script-src 'self';/,
+  );
+  assert.equal(page.headers.get("referrer-policy"), "no-referrer");
+  const session = await fetch(url + "/api/session");
+  assert.equal(session.headers.get("cache-control"), "no-store");
+  const device = session.headers.get("set-cookie").split(";")[0];
+  const post = (path, body, cookie = device) =>
+    fetch(url + "/api/" + path, {
+      method: "POST",
+      headers: {
+        Origin: url,
+        Cookie: cookie,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  const login = async (cookie) => {
+    const response = await post(
+      "login",
+      { name: "admin", password: "test-only-password" },
+      cookie,
+    );
+    assert.equal(response.status, 200);
+    const header = response.headers.get("set-cookie");
+    assert.match(header, /HttpOnly; SameSite=Strict/);
+    return device + "; " + header.split(";")[0];
+  };
+  const first = await login(device);
+  const second = await login(first);
+  const who = async (Cookie) =>
+    (await (await fetch(url + "/api/session", { headers: { Cookie } })).json())
+      .admin;
+  assert.equal(await who(first), null);
+  assert.equal(await who(second), "admin");
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const upload = (type) =>
+    post("admin/image", { image: `data:image/${type};base64,${png}` }, second);
+  assert.equal((await upload("jpeg")).status, 400);
+  const { path } = await (await upload("png")).json();
+  assert.equal(
+    (await fetch(url + path)).headers.get("content-type"),
+    "image/png",
+  );
+  assert.equal((await post("logout", {}, second)).status, 200);
+  assert.equal(await who(second), null);
+});
 test(
   "20 players, two rooms, duplicates, disconnect, TV restart and private sources",
   { timeout: 30000 },
@@ -870,6 +925,13 @@ test(
       });
       p.setDefaultTimeout(9000);
       p.on("pageerror", (err) => errors.push(err.message));
+      p.on("console", (msg) => {
+        if (
+          msg.type() === "error" &&
+          /content security policy/i.test(msg.text())
+        )
+          errors.push(msg.text());
+      });
       await p.goto(url + path);
       return p;
     }

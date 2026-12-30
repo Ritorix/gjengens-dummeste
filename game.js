@@ -10,8 +10,9 @@ import {
   plannedStages,
 } from "./setup.js";
 
+export class ValidationError extends Error {}
 export function check(ok, msg = "Ugyldig valg") {
-  if (!ok) throw Error(msg);
+  if (!ok) throw new ValidationError(msg);
 }
 export function shuffle(items) {
   const result = [...items];

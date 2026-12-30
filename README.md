@@ -180,7 +180,8 @@ Compose publiserer porten på alle nettverksgrensesnitt. Ved offentlig drift bø
 
 ### Brukere, lagring og gjenoppretting
 
-- **Administrator:** Ved første oppstart opprettes en konto med `ADMIN_USERNAME` og `ADMIN_PASSWORD` (minst 10 tegn). Senere passordendringer gjøres under **Administratorer**. Endringer i `.env` overskriver ikke kontoen. Ved direkte oppstart uten passord og uten eksisterende konto er administrasjon deaktivert. Administratorøkter utløper etter 12 timer eller ved omstart.
+- **Administrator:** Ved første oppstart opprettes en konto med `ADMIN_USERNAME` og `ADMIN_PASSWORD` (minst 10 tegn). Senere passordendringer gjøres under **Administratorer**. Endringer i `.env` overskriver ikke kontoen. Ved direkte oppstart uten passord og uten eksisterende konto er administrasjon deaktivert. Administratorøkter utløper etter 12 timer eller ved omstart. Ny innlogging erstatter forrige økt i samme nettleser. Passordbytte avslutter alle økter for kontoen.
+- **Drift:** Containeren har skrivebeskyttet rotfilsystem. Sørg for at `/app/data` er skrivbar for `node`. Med HTTPS i `PUBLIC_URL` sendes sikre informasjonskapsler og HSTS for vertsnavnet i ett år. Bruk et eget vertsnavn med fungerende HTTPS og WebSocket-støtte.
 - **Sikkerhetskopi:** Stopp containeren og kopier hele volumet `game-data`, montert på `/app/data`. Ta med SQLite-filene og `images/`. **`docker compose down -v` sletter volumet.** JSON-eksport inneholder spillinnhold og bildereferanser, men utelater bildefiler, økter, brukere og historikk.
 - **Spillerøkter:** Enhetsidentiteten ligger i en informasjonskapsel i 30 dager. Nettleseren henter oppdatert spillstatus ved gjenoppkobling. Første godkjente svar gjelder. Rom uten tilkoblede enheter utløper etter 24 timers inaktivitet.
 - **Omstart:** En avbrutt nedtelling gjenopprettes på pause. Ved bråstopp beregnes gjenværende tid fra sist lagrede tilstand. Verten kan fortsette når spillerne er tilbake.
