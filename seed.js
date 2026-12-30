@@ -380,7 +380,7 @@ Lyd går raskere i vann enn i luft.|Sant`.split("\n"))
       tiles,
       answer: "",
       type: "grid",
-      source: "original:grid",
+      source: "",
       options: [],
       enabled: true,
       difficulty: "Middels",
@@ -393,11 +393,7 @@ Lyd går raskere i vann enn i luft.|Sant`.split("\n"))
   return {
     questions,
     rules: [
-      [
-        "Feil svar",
-        "wrong",
-        "{player}: Ta en slurk av valgfri drikke eller fortell en vits.",
-      ],
+      ["Feil svar", "wrong", "{player}: Ta en slurk!"],
       [
         "Radiostemme",
         "wrong",
@@ -408,7 +404,7 @@ Lyd går raskere i vann enn i luft.|Sant`.split("\n"))
         "wrong",
         "{player}: Vis et dyr uten å lage lyd. Klarer gjengen å gjette hvilket?",
       ],
-      ["Felles fiasko", "all", "Ingen traff! Fellesskål med valgfri drikke."],
+      ["Felles fiasko", "all", "Ingen traff! Alle tar en slurk!"],
       ["Tregingen", "timeout", "{player}: Fortell en vits."],
       ["Frikjent", "escape", "{player}: Hold en seierstale!"],
       ["Skammens tale", "final", "{player}: Takk for utmerkelsen!"],

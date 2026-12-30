@@ -13,7 +13,7 @@ Dere spiller i nettleseren. Ingen trenger å laste ned en app eller opprette en 
 1. **Skann QR-koden på TV-en** med mobilkameraet. Du kan også åpne spilladressen fra verten, skrive inn den firesifrede spillkoden og trykke **Bli med**.
 2. Velg kallenavn og figur. Trykk **Bli med** og sjekk at navnet ditt vises på TV-en.
 3. Alle quizspørsmål har svaralternativer. Trykk på svaret på mobilen før tiden går ut. Svaret sendes med én gang. Les teksten: Alternativene stokkes separat på hver mobil og TV. Når alle mulige rekkefølger er brukt, kan flere få samme rekkefølge.
-4. Se etter **Svar registrert!** Når fasiten vises, kan du trykke **Kilde** hvis det blir diskusjon rundt bordet.
+4. Se etter **Svar registrert!** Når fasiten på et quizspørsmål vises, kan du trykke **Kilde**.
 
 Har du blitt **trygg**? Da slipper du finalen. Du kan fortsatt spille for moro skyld, men du tar ikke poeng eller plasseringer fra dem som fortsatt konkurrerer.
 
@@ -70,13 +70,15 @@ Spillet holder oversikt over hvilke spørsmål som er vist, også i omspill og f
 
 ## Praktiske oppgaver
 
+Les forklaringen på mobilen og trykk **Jeg har forstått – jeg er klar!** Når alle som konkurrerer har bekreftet, teller spillet ned til felles start.
+
 Vil dere bare spille én type oppgave? Legg inn den samme oppgaven i runden og finalen.
 
 ### Fingerferdig – husk mønsteret
 
 Alle får se det samme tilfeldige mønsteret på mobilen i 5 sekunder. Når rutene slukker, har du 15 sekunder på å trykke på de samme rutene. Trykk igjen for å fjerne et valg. Trykk **Lås mønster** når du er klar.
 
-Du får **1 poeng** hvis alle rutene stemmer. På TV-en ser dere det opprinnelige mønsteret når fasiten vises.
+Du kan levere uansett hvor mange ruter du har valgt. Du får **1 poeng** hvis alle rutene stemmer. På TV-en ser dere det opprinnelige mønsteret når fasiten vises.
 
 ### Hanois tårn – raskest ferdig får flest poeng
 
@@ -97,6 +99,15 @@ Førsteplassen gir like mange poeng som det er spillere igjen i konkurransen, me
 **Vil du øve?** Åpne **Spilleregler** på forsiden og velg **Prøv Hanois tårn**. Der kan du prøve 2–5 skiver uten tidspress.
 
 ## Straffer
+
+TV-en samler like straffer på én linje. På mobilen ser du din egen straff.
+
+Under **Straffer** i spillbyggeren kan du velge to typer utdeling:
+
+- Hvis alle svarer helt riktig på et quizspørsmål, kan hver spiller dele ut én slurk.
+- I praktiske oppgaver kan den raskeste med riktig løsning fordele tre slurker mellom én eller flere andre spillere.
+
+Velg mottakere på mobilen og trykk **Bekreft utdeling**. TV-en viser summene når alle har bekreftet, etter 15 sekunder eller når verten avslutter utdelingen. Bare bekreftede utdelinger teller. Utdeling er av i solospill.
 
 Spillet trekker blant valgte straffer for hver hendelse. Ingen kryss betyr ingen straff. Også trygge spillere kan få en oppgave. Hvis alle svarer feil, kan hele gjengen få én fellesstraff. Åpne og lagre eldre oppsett i spillbyggeren for å velge straffene selv.
 
@@ -193,9 +204,9 @@ Startinnholdet er 160 norske spørsmål, fire mønsteroppgaver og Hanois tårn. 
 | Felt eller type     | Format                                                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `options`, `answer` | For `choice` og `closest`: minst to ulike svar som JSON-liste med tekstverdier. `answer` skal finnes i listen. Bruk tall for `closest`. |
-| `source`            | HTTP(S)-lenke til fasiten. Kontroller selv at kilden støtter svaret.                                                                                    |
+| `source`            | HTTP(S)-lenke til fasiten for quizspørsmål. Kan stå tom for praktiske oppgaver. |
 | `seconds`           | `0` bruker oppsettets tidsfrist for vanlige spørsmål. Praktiske oppgaver krever 3–300 sekunder.                                                         |
-| `type=grid`         | `source=original:grid`, `tiles=1…15`, `preview=2…15` sekunder. Ved gjentakelse beholdes mønsteret.                                                      |
+| `type=grid`         | `tiles=1…15`, `preview=2…15` sekunder. Ved gjentakelse beholdes mønsteret. |
 | `type=hanoi`        | `disks=2…5`. Valgfritt `rankPoints`, f.eks. `10,7,5`, gir 10, 7, 5, 4 og 3 poeng med fem deltakere. Videre plasseringer synker med ett poeng ned til 1. |
 
 Serveren kontrollerer trekkene i Hanois tårn og rangerer gyldige løsninger i mottaksrekkefølge. Nettverksforsinkelse teller med i tiden, pauser trekkes fra. Bare spillere som konkurrerer i den aktuelle oppgaven, får plassering.

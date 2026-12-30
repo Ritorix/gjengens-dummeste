@@ -14,6 +14,8 @@ import {
   playing,
   confirmTask,
   beginQuestion,
+  share,
+  screenPrompts,
   ask,
 } from "../game.js";
 import { execFileSync, spawn } from "node:child_process";
@@ -427,10 +429,12 @@ test("a tie after a hand-picked question draws a fresh question from its categor
   assert.notEqual(game.q.id, q.id);
   assert.equal(game.q.category, q.category);
 });
-test("all questions have sources; a missing or unsafe citation is rejected", () => {
+test("only quiz questions require a valid source", () => {
   const { questions } = seed();
   assert.equal(questions.length, 165);
   questions.forEach(validate);
+  for (const q of questions.filter((q) => ["grid", "hanoi"].includes(q.type)))
+    validate({ ...q, source: undefined });
   for (const source of ["", null, "file:///test"])
     assert.throws(() => validate({ ...questions[0], source }));
 });
@@ -553,6 +557,19 @@ test("escape, tiebreaker and finale; escaped players can keep answering", () => 
   assert.equal(g.loser, "c");
   assert.equal(g.players[0].total, 3);
 });
+test("grid accepts any selection size, but only scores an exact match", () => {
+  const g = { players: ["a", "b", "c", "d"].map((id) => ({ id })) };
+  start(g, seed(), { ...config, practical: true, packs: ["Fingerferdig"] });
+  readyAll(g);
+  hideGrid(g);
+  const all = Array.from({ length: 16 }, (_, i) => i + 1).join(",");
+  const answers = ["", "1", all, g.q.answer];
+  g.players.forEach((p, i) => submit(g, p, g.turn, answers[i]));
+  reveal(g, () => true);
+  assert.deepEqual(Object.values(g.answers), answers);
+  assert.deepEqual(g.correct, ["d"]);
+  assert.deepEqual(g.sharing.givers, ["d"]);
+});
 test("random grid is shared, repeatable and scored only after preview", () => {
   const g = { players: ["a", "b", "c"].map((name) => ({ name, id: name })) };
   start(g, seed(), { ...config, practical: true, packs: ["Fingerferdig"] });
@@ -597,6 +614,60 @@ test("a group challenge never blocks the next challenge, even after escape", () 
     g.prompts.map((r) => r.text),
     ["a: Mim et dyr.", "c: Mim et dyr."],
   );
+  assert.deepEqual(screenPrompts(g), [{ text: "a og c: Mim et dyr." }]);
+  g.prompts.push({ ...g.prompts[0], id: "b" });
+  assert.deepEqual(screenPrompts(g), [{ text: "a, c og b: Mim et dyr." }]);
+  g.prompts[0].display = "phone";
+  assert.deepEqual(screenPrompts(g), [{ text: "c og b: Mim et dyr." }]);
+});
+test("all correct gives one each, validated once per player and turn", () => {
+  const g = { players: ["a", "b", "c"].map((id) => ({ id })) };
+  const [a, b, c] = g.players;
+  start(g, seed(), config);
+  submit(g, a, g.turn, g.q.answer);
+  reveal(g, () => true);
+  assert.equal(g.sharing, null);
+  ask(g);
+  for (const p of g.players) submit(g, p, g.turn, g.q.answer);
+  reveal(g, () => true);
+  const { turn, sharing } = g;
+  assert.equal(sharing.amount, 1);
+  for (const invalid of [[], ["a"], ["d"], ["b", "c"], null])
+    assert.throws(() => share(g, a, turn, invalid));
+  assert.throws(() => share(g, a, "old", ["b"]));
+  assert.throws(() => share(g, a, turn, ["b"], sharing.deadline));
+  share(g, a, turn, ["b"]);
+  share(g, a, turn, ["c"]);
+  assert.deepEqual(sharing.gifts.a, ["b"]);
+  share(g, b, turn, ["a"]);
+  assert(sharing.deadline);
+  share(g, c, turn, ["a"]);
+  assert.equal(sharing.deadline, null);
+  ask(g, true);
+  assert.equal(g.sharing, null);
+  assert.throws(() => share(g, a, turn, ["b"]));
+  g.config.shareAllCorrect = false;
+  for (const p of g.players) submit(g, p, g.turn, g.q.answer);
+  reveal(g, () => true);
+  assert.equal(g.sharing, null);
+});
+test("only the fastest correct competitor distributes three, even when all solve", () => {
+  for (const pack of ["Fingerferdig", "Hanois tårn"]) {
+    const g = { players: ["a", "b", "c"].map((id) => ({ id })) };
+    const [a, b, c] = g.players;
+    start(g, seed(), { ...config, practical: true, packs: [pack] });
+    c.safe = true;
+    readyAll(g);
+    if (g.phase === "preview") hideGrid(g);
+    for (const p of [c, b, a]) submit(g, p, g.turn, g.q.answer);
+    reveal(g, () => true);
+    assert.deepEqual(g.sharing.givers, ["b"]);
+    assert.equal(g.sharing.amount, 3);
+    assert.throws(() => share(g, a, g.turn, ["c", "c", "c"]));
+    share(g, b, g.turn, ["a", "c", "a"]);
+    assert.equal(g.sharing.deadline, null);
+    assert.deepEqual(g.sharing.gifts.b, ["a", "c", "a"]);
+  }
 });
 async function dockerServer(t) {
   const listener = createServer().listen(0, "127.0.0.1");
@@ -1094,6 +1165,15 @@ test(
       phones.map((p) => p.locator(".choices button").allTextContents()),
     );
     assert.equal(new Set(options.map((o) => JSON.stringify(o))).size, 3);
+    const colors = (p) =>
+      p
+        .locator(".choices > *")
+        .evaluateAll(
+          (nodes) =>
+            new Set(nodes.map((n) => getComputedStyle(n).backgroundColor)).size,
+        );
+    assert.equal(await colors(tv), 1);
+    assert((await colors(phones[0])) > 1);
     assert.equal(await phones[0].locator("form input").count(), 0);
     assert.match(
       await phones[0].locator(".eyebrow").innerText(),
@@ -1120,6 +1200,7 @@ test(
     }
     // The last submission automatically reveals the answer on every screen.
     await tv.getByText("2 av 3 svarte riktig").waitFor();
+    assert.equal(await tv.locator(".sharing").count(), 0);
     await phones[2].getByText("Feil svar", { exact: true }).waitFor();
     for (const p of phones) await p.locator(".source").waitFor();
     for (const p of [tv, ...phones]) {
@@ -1157,6 +1238,8 @@ test(
     assert.equal(await tv.locator(".tiles").count(), 0);
     const phone = phones[0];
     await phone.getByLabel(tiles[0], { exact: true }).click();
+    await phones[1].getByText("Lås mønster").click();
+    await phones[1].getByText("Svar registrert!").waitFor();
     await phone.reload();
     await phone.locator(".tiles").waitFor();
     assert.deepEqual(await pattern(phone), [tiles[0]]);
@@ -1170,8 +1253,21 @@ test(
     await phone.getByText("Svar registrert!").waitFor();
     await tv.getByText("Vis svar").click();
     await phone.getByText("Riktig!").waitFor();
+    await phones[1].getByText("Feil svar", { exact: true }).waitFor();
     await tv.locator(".tiles").waitFor();
     assert.deepEqual(await pattern(tv), tiles);
+    assert.equal(await tv.locator(".source").count(), 0);
+    await phone.getByLabel("Gi én til Emil").click();
+    await phone.getByLabel("Gi én til Emil").click();
+    await phone.getByLabel("Gi én til Kari").click();
+    await phone.getByText("Bekreft utdeling").click();
+    await phones[1].getByText("Du fikk 2 slurker").waitFor();
+    await phones[2].getByText("Du fikk 1 slurk").waitFor();
+    await tv
+      .locator(".sharing .player")
+      .filter({ hasText: "Emil" })
+      .getByText("2 slurker")
+      .waitFor();
     await tv
       .locator("summary")
       .filter({ hasText: "Vertskontroller" })
@@ -1199,6 +1295,10 @@ test(
     await tv.locator(".ranking").getByText("+3 p", { exact: true }).waitFor();
     await tv.getByText("Vis svar").click();
     await phone.getByText("Riktig!").waitFor();
+    assert.equal(await phone.locator(".source").count(), 0);
+    await phone.getByText("Du var raskest!").waitFor();
+    await tv.getByText("Avslutt utdeling").click();
+    await tv.getByText("Utdelte slurker").waitFor();
     await phone.getByText("Neste trekk").click();
     await phone.getByText("1. A → C").waitFor();
     const admin = await page("/admin");

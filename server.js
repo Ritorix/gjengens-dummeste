@@ -16,7 +16,7 @@ import QRCode from "qrcode";
 import { parse } from "csv-parse/sync";
 import { stringify } from "csv-stringify/sync";
 import { seed, hanoiQuestion, upgradeChoices } from "./seed.js";
-import { catalog, schedule, stageError } from "./setup.js";
+import { catalog, schedule, stageError, isTask } from "./setup.js";
 import {
   check,
   ValidationError,
@@ -32,6 +32,8 @@ import {
   undoReveal,
   ask,
   confirmTask,
+  share,
+  screenPrompts,
   beginQuestion,
   hideGrid,
 } from "./game.js";
@@ -61,9 +63,14 @@ if (!load("migration:hanoi")) {
 }
 function upgradeRules(rules) {
   for (const rule of rules || []) {
-    if (rule.text === "{player}: Ta en liten slurk eller stå over.")
-      rule.text =
-        "{player}: Ta en slurk av valgfri drikke eller fortell en vits.";
+    if (
+      rule.text === "{player}: Ta en liten slurk eller stå over." ||
+      rule.text ===
+        "{player}: Ta en slurk av valgfri drikke eller fortell en vits."
+    )
+      rule.text = "{player}: Ta en slurk!";
+    if (rule.text === "Ingen traff! Fellesskål med valgfri drikke.")
+      rule.text = "Ingen traff! Alle tar en slurk!";
   }
 }
 upgradeRules(content.rules);
@@ -404,6 +411,7 @@ function view(g, key) {
   const me = player(g, key);
   const host = g.host === key || g.tv === key;
   const q = g.q;
+  const sharing = g.sharing;
   const show = ["reveal", "round", "done"].includes(g.phase);
   return {
     code: g.code,
@@ -429,11 +437,20 @@ function view(g, key) {
     winners: g.winners,
     correct: show ? g.correct : [],
     finishes: q?.type === "hanoi" ? g.finishes : undefined,
-    prompts: g.prompts?.filter((r) =>
+    prompts:
       g.tv === key
-        ? r.display !== "phone"
-        : r.display !== "tv" && (!r.id || r.id === me?.id),
-    ),
+        ? screenPrompts(g)
+        : g.prompts?.filter(
+            (r) => r.display !== "tv" && (!r.id || r.id === me?.id),
+          ),
+    sharing: sharing && {
+      amount: sharing.amount,
+      givers: sharing.givers,
+      deadline: sharing.deadline,
+      count: Object.keys(sharing.gifts).length,
+      sent: !!sharing.gifts[me?.id],
+      gifts: sharing.deadline == null ? sharing.gifts : undefined,
+    },
     mine: g.answers[me?.id],
     q: q && {
       text: q.text,
@@ -447,7 +464,7 @@ function view(g, key) {
       image: q.image,
       category: q.category,
       answer: show ? q.answer : null,
-      source: show ? q.source : null,
+      source: show && !isTask(q) ? q.source : null,
       explanation: show && g.config.explain ? q.explanation : null,
     },
   };
@@ -574,6 +591,9 @@ function action(s, a) {
       key,
       name: (p?.name || a.name).slice(0, 20),
     });
+  } else if (a.type === "share") {
+    check(p);
+    share(g, p, a.turn, a.recipients, receivedAt);
   } else if (a.type === "ready") {
     check(p);
     confirmTask(g, p, a.turn);
@@ -648,7 +668,12 @@ function action(s, a) {
         check(g.phase === "question");
         reveal(g, (x) => online(g, x));
         break;
+      case "finishSharing":
+        check(g.phase === "reveal" && g.sharing?.deadline);
+        g.sharing.deadline = null;
+        break;
       case "next":
+        check(!g.sharing?.deadline, "Avslutt utdelingen først.");
         next(g);
         break;
       case "skipQuestion":
@@ -713,6 +738,12 @@ io.on("connection", (s) => {
 });
 setInterval(() => {
   for (const room of rooms.values()) {
+    if (room.sharing?.deadline && room.sharing.deadline <= Date.now()) {
+      const g = structuredClone(room);
+      g.sharing.deadline = null;
+      commit(g);
+      continue;
+    }
     if (
       ["countdown", "question", "preview"].includes(room.phase) &&
       room.paused == null &&

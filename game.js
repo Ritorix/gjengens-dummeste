@@ -68,7 +68,6 @@ export function validate(q) {
       q.text &&
         q.category &&
         q.pack &&
-        q.source === "original:grid" &&
         Number.isInteger(q.tiles) &&
         q.tiles >= 1 &&
         q.tiles <= 15,
@@ -85,12 +84,6 @@ export function validate(q) {
     );
     return;
   }
-  check(
-    typeof q.source === "string" &&
-      URL.canParse(q.source) &&
-      ["http:", "https:"].includes(new URL(q.source).protocol),
-    "Oppgi en gyldig kildelenke for hvert svar.",
-  );
   if (q.type === "hanoi") {
     if (q.rankPoints) {
       const points = String(q.rankPoints)
@@ -116,6 +109,12 @@ export function validate(q) {
     );
     return;
   }
+  check(
+    typeof q.source === "string" &&
+      URL.canParse(q.source) &&
+      ["http:", "https:"].includes(new URL(q.source).protocol),
+    "Oppgi en gyldig kildelenke for hvert svar.",
+  );
   check(
     typeof q.text === "string" &&
       q.text.trim() &&
@@ -150,6 +149,8 @@ export function validate(q) {
     );
 }
 export function validateSetup(options) {
+  for (const key of ["shareAllCorrect", "shareTask"])
+    check(options[key] === undefined || typeof options[key] === "boolean");
   check(
     options.avoidPrevious === undefined ||
       typeof options.avoidPrevious === "boolean",
@@ -384,6 +385,8 @@ export function ask(g, repeat = false, replace = false) {
     }
   }
   g.ready = [];
+  g.sharing = null;
+  g.taskWinner = null;
   dealOptions(g);
   g.turn = randomUUID();
   g.answers = {};
@@ -427,8 +430,12 @@ export function submit(g, p, turn, value, receivedAt = Date.now()) {
     g.phase === "question" && g.paused == null && g.deadline > receivedAt,
     "Svarfristen er ute eller spillet er satt på pause.",
   );
-  check(typeof value === "string" && value.trim() && value.length <= 4096);
   const q = g.q;
+  check(
+    typeof value === "string" &&
+      (value.trim() || (q.type === "grid" && value === "")) &&
+      value.length <= 4096,
+  );
   if (q.type === "hanoi")
     check(
       replay(q.disks, value)?.C.length === q.disks,
@@ -436,6 +443,8 @@ export function submit(g, p, turn, value, receivedAt = Date.now()) {
     );
   if (q.type === "choice" || q.type === "closest")
     check(q.options.includes(value), "Velg et av svaralternativene.");
+  if (q.type === "grid" && value === q.answer && playing(g).includes(p))
+    g.taskWinner ??= p.id;
   if (q.type === "hanoi" && playing(g).includes(p)) {
     // The order of accepted submissions is authoritative, even within one millisecond.
     const finishes = (g.finishes ??= []);
@@ -498,10 +507,88 @@ function prompt(g, event, p) {
   g.prompts.push({
     id: p?.id,
     display: r.display,
+    template: p
+      ? r.text.replace(/\{(\w+)\}/g, (s, key) =>
+          key === "player" ? s : (vars[key] ?? s),
+        )
+      : undefined,
     text: r.text.replace(/\{(\w+)\}/g, (s, key) => vars[key] ?? s),
   });
   return true;
 }
+const names = new Intl.ListFormat("nb", { type: "conjunction" });
+export function screenPrompts(g) {
+  const result = [];
+  const groups = new Map();
+  for (const r of g.prompts ?? []) {
+    if (r.display === "phone") continue;
+    if (!r.id || !r.template) {
+      result.push({ text: r.text });
+      continue;
+    }
+    if (!groups.has(r.template)) {
+      const group = { template: r.template, players: [] };
+      groups.set(r.template, group);
+      result.push(group);
+    }
+    groups
+      .get(r.template)
+      .players.push(g.players.find((p) => p.id === r.id).name);
+  }
+  return result.map(({ text, template, players }) => {
+    if (!template) return { text };
+    const list = names.format(players);
+    return {
+      text: template.includes("{player}")
+        ? template.replaceAll("{player}", () => list)
+        : `${list}: ${template}`,
+    };
+  });
+}
+
+function startSharing(g) {
+  if (g.solo) return;
+  const task = isTask(g.q);
+  const enabled = task ? g.config.shareTask : g.config.shareAllCorrect;
+  if (!(enabled ?? !g.config.social)) return;
+  let givers;
+  if (task) {
+    const winner = g.q.type === "hanoi" ? g.finishes[0]?.id : g.taskWinner;
+    if (!winner) return;
+    givers = [winner];
+  } else {
+    // A nearest guess earns points, but only an exact answer counts here.
+    if (!g.players.every((p) => g.answers[p.id] === g.q.answer)) return;
+    givers = g.players.map((p) => p.id);
+  }
+  g.sharing = {
+    givers,
+    amount: task ? 3 : 1,
+    deadline: Date.now() + 15000,
+    gifts: {},
+  };
+}
+
+export function share(g, p, turn, recipients, now = Date.now()) {
+  const s = g.sharing;
+  check(
+    g.phase === "reveal" && turn === g.turn && s?.givers.includes(p.id),
+    "Du kan ikke dele ut nå.",
+  );
+  if (s.gifts[p.id]) return;
+  check(s.deadline > now, "Tiden er ute.");
+  check(
+    Array.isArray(recipients) &&
+      recipients.length === s.amount &&
+      recipients.every(
+        (id) => id !== p.id && g.players.some((x) => x.id === id),
+      ),
+    "Velg hvem som skal få slurkene.",
+  );
+  s.gifts[p.id] = recipients;
+  if (s.givers.every((id) => s.gifts[id])) s.deadline = null;
+}
+
 export function reveal(g, online) {
   const q = g.q;
   const eligible = playing(g);
@@ -528,6 +615,7 @@ export function reveal(g, online) {
   }
   g.phase = "reveal";
   g.paused = null;
+  startSharing(g);
   if (
     !g.solo &&
     g.players.every((p) => answered(g, p) && !g.correct.includes(p.id)) &&
@@ -548,6 +636,7 @@ export function reveal(g, online) {
 export function next(g) {
   if (g.phase === "round") return newRound(g);
   check(g.phase === "reveal");
+  g.sharing = null;
   if (
     g.number <
     (g.sequence?.length ?? (g.final ? g.config.final : g.config.count))

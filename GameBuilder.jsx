@@ -148,6 +148,8 @@ export default function GameBuilder({ initial, data, events, save, close }) {
       random: true,
       avoidPrevious: draft.avoidPrevious !== false,
       practical: true,
+      shareAllCorrect: draft.shareAllCorrect ?? !draft.social,
+      shareTask: draft.shareTask ?? !draft.social,
       stages,
       ruleIds: selected.map((r) => r.id),
       count: size(stages[0]),
@@ -490,6 +492,26 @@ export default function GameBuilder({ initial, data, events, save, close }) {
         </div>
         {section === "rules" && (
           <>
+            <section className="stage-card stack">
+              <h3>Utdeling av slurker</h3>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={draft.shareAllCorrect ?? !draft.social}
+                  onChange={(e) => patch({ shareAllCorrect: e.target.checked })}
+                />{" "}
+                Alle svarer riktig på quiz: Alle deler ut én slurk hver
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={draft.shareTask ?? !draft.social}
+                  onChange={(e) => patch({ shareTask: e.target.checked })}
+                />{" "}
+                Praktisk oppgave: Den raskeste med riktig løsning deler ut tre
+                slurker
+              </label>
+            </section>
             <p>
               Velg straffer per hendelse. Spillet trekker blant de valgte. Ingen
               kryss betyr ingen straff.

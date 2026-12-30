@@ -24,6 +24,7 @@ import "@fontsource/dm-sans/400.css";
 import "@fontsource/dm-sans/700.css";
 import "./style.css";
 import Admin from "./admin.jsx";
+import Sharing from "./Sharing.jsx";
 import { Hanoi, HanoiSolution, HanoiPractice, HanoiExample } from "./Hanoi.jsx";
 import { SetupFields, TimeEstimate, EstimatePlayers } from "./SetupFields.jsx";
 import { estimate } from "./setup.js";
@@ -467,7 +468,8 @@ function Tiles({ pattern = "", change, mine }) {
       {Array.from({ length: 16 }, (_, i) => {
         const n = i + 1,
           on = tiles.includes(n);
-        const mismatch = mine && mine.split(",").map(Number).includes(n) !== on;
+        const mismatch =
+          mine != null && mine.split(",").map(Number).includes(n) !== on;
         return (
           <button
             key={n}
@@ -599,9 +601,7 @@ function GridTask({ g, submit }) {
     );
   return (
     <>
-      <b>
-        Trykk på de samme rutene · {count}/{g.q.tiles}
-      </b>
+      <b>Trykk på de samme rutene · {count} valgt</b>
       <Tiles
         pattern={draft}
         change={(v) => {
@@ -610,7 +610,6 @@ function GridTask({ g, submit }) {
         }}
       />
       <button
-        disabled={count !== g.q.tiles}
         onClick={() => {
           submit(draft);
           localStorage.removeItem(key);
@@ -662,7 +661,7 @@ function Answer({ g, offset, online }) {
       localStorage.removeItem(key);
       return;
     }
-    if (!pending || !online || g.paused != null) return;
+    if (pending == null || !online || g.paused != null) return;
     let stopped = false,
       timer;
     async function retry() {
@@ -711,7 +710,7 @@ function Answer({ g, offset, online }) {
             ? `Løst på ${g.mine.length / 2} trekk!`
             : "Svar registrert!"}
         </h3>
-      ) : pending ? (
+      ) : pending != null ? (
         <p>Sender svar …</p>
       ) : q.type === "hanoi" && remaining > 0 && g.paused == null ? (
         <Hanoi
@@ -858,16 +857,13 @@ function Game({ g, act, offset, online }) {
                   <Answer key={g.turn} {...{ g, offset, online }} />
                 ) : g.phase === "reveal" ? (
                   <>
+                    {g.sharing && (
+                      <Sharing key={g.turn} {...{ g, act, offset, online }} />
+                    )}
                     {g.q.type === "grid" ? (
                       <>
                         <h2>Fasit</h2>
                         <Tiles pattern={g.q.answer} mine={g.mine} />
-                        <details>
-                          <summary className="source">Kilde</summary>
-                          <small>
-                            Serverens lagrede mønster · {g.turn.slice(0, 8)}
-                          </small>
-                        </details>
                       </>
                     ) : (
                       <>
@@ -884,14 +880,16 @@ function Game({ g, act, offset, online }) {
                           </h2>
                         )}
                         {g.q.explanation && <p>{g.q.explanation}</p>}
-                        <a
-                          className="source"
-                          href={g.q.source}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <BookOpen /> Kilde
-                        </a>
+                        {g.q.source && (
+                          <a
+                            className="source"
+                            href={g.q.source}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <BookOpen /> Kilde
+                          </a>
+                        )}
                       </>
                     )}
                     {me && (
@@ -900,7 +898,7 @@ function Game({ g, act, offset, online }) {
                           ? g.q.type === "closest" && g.mine !== g.q.answer
                             ? `Du var nærmest med ${g.mine}!`
                             : "Riktig!"
-                          : g.mine
+                          : g.mine != null
                             ? "Feil svar"
                             : "Ingen svar registrert"}
                       </h3>
@@ -987,6 +985,10 @@ function Game({ g, act, offset, online }) {
                     </div>
                   ) : g.phase === "instructions" ? (
                     <small>Nedtellingen starter når alle er klare.</small>
+                  ) : g.sharing?.deadline ? (
+                    <button onClick={() => act("finishSharing")}>
+                      Avslutt utdeling
+                    </button>
                   ) : (
                     <button onClick={() => act("next")}>
                       Fortsett <ChevronRight />

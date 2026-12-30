@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { replay, pegs, hanoiDefaults } from "./hanoi.js";
+import { replay, pegs } from "./hanoi.js";
 import { RotateCcw, Undo2 } from "lucide-react";
 
 function Tower({ stacks, selected, tap }) {
@@ -65,14 +65,6 @@ export function HanoiPractice() {
         ))}
       </select>
       <Hanoi key={disks} disks={disks} />
-      <a
-        className="source"
-        href={hanoiDefaults.source}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Kilde
-      </a>
     </main>
   );
 }

@@ -4,7 +4,7 @@ export const hanoiDefaults = {
   text: "Hanois tårn",
   disks: 3,
   seconds: 60,
-  source: "https://en.wikipedia.org/wiki/Tower_of_Hanoi",
+  source: "",
   options: [],
   answer: "",
 };

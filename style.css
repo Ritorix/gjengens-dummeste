@@ -423,13 +423,16 @@ footer span,
   color: white;
   box-shadow: 0 4px #19112f;
 }
-.choices > :nth-child(2) {
+.choices > .panel {
+  background: #271d40;
+}
+.choices > button:nth-child(2) {
   background: #a82d61;
 }
-.choices > :nth-child(3) {
+.choices > button:nth-child(3) {
   background: #16596d;
 }
-.choices > :nth-child(4) {
+.choices > button:nth-child(4) {
   background: #9c461a;
 }
 .choices b {
@@ -448,6 +451,20 @@ footer span,
 .ranking .player {
   padding: 10px 0;
   gap: 12px;
+}
+.sharing {
+  padding: 16px;
+  gap: 10px;
+}
+.recipients {
+  max-height: 40svh;
+  overflow-y: auto;
+}
+.recipients button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 1.35rem;
 }
 .task-example {
   width: min(100%, 360px);

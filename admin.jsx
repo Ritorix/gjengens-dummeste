@@ -122,7 +122,7 @@ function Editor({ tab, data, initial, close, save }) {
               tiles: 5,
               preview: 5,
               seconds: 15,
-              source: "original:grid",
+              source: "",
               answer: "",
             }
           : changes.type && ["grid", "hanoi"].includes(x.type)
@@ -250,10 +250,6 @@ function Editor({ tab, data, initial, close, save }) {
                   min: 2,
                   max: 15,
                 })}
-                <small>
-                  Kilde: Det originale mønsteret fra spillserveren lagres
-                  automatisk.
-                </small>
               </>
             ) : (
               <>
@@ -302,7 +298,7 @@ function Editor({ tab, data, initial, close, save }) {
                 </button>
               </>
             )}
-            {x.type !== "grid" &&
+            {choice &&
               input("source", "Kilde til svaret (obligatorisk)", "url", {
                 required: true,
                 placeholder: "https://…",
@@ -354,7 +350,7 @@ function Editor({ tab, data, initial, close, save }) {
                 {x.image && <img className="photo" src={x.image} />}
                 {choice && x.options.map((o, i) => <b key={i}>{o}</b>)}
                 <p className="good">{x.answer}</p>
-                {x.source}
+                {choice && x.source}
               </article>
             )}
           </>
