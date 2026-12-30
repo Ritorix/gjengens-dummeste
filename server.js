@@ -22,7 +22,7 @@ import {
   ValidationError,
   validate,
   validateSetup,
-  dealOptions,
+  shuffle,
   answered,
   playing,
   start,
@@ -457,9 +457,7 @@ function view(g, key) {
       type: q.type,
       tiles: q.tiles,
       disks: q.disks,
-      options: ["choice", "closest"].includes(q.type)
-        ? (g.optionOrders?.[me?.id] ?? q.options)
-        : [],
+      options: isTask(q) ? [] : q.options,
       pattern: me && g.phase === "preview" ? q.answer : null,
       image: q.image,
       category: q.category,
@@ -501,14 +499,19 @@ for (const { value } of db
   const g = JSON.parse(value);
   upgradeRules(g.rules);
   g.deck?.forEach(upgradeChoices);
-  if (g.q && !g.optionOrders) {
+  // Keep the saved TV order, including in rooms with legacy per-player orders.
+  delete g.optionOrders;
+  if (
+    ["text", "number", "order"].includes(g.q?.type) ||
+    (g.q?.type === "closest" && !(g.q.options?.length >= 2))
+  ) {
     const oldType = g.q.type;
     upgradeChoices(g.q);
     if (oldType === "order") {
       for (const [id, value] of Object.entries(g.answers))
         g.answers[id] = JSON.parse(value).join(" → ");
     }
-    dealOptions(g);
+    g.q.options = shuffle(g.q.options);
   }
   if (Date.now() - g.updated > 86400000) {
     db.prepare("DELETE FROM store WHERE key=?").run("room:" + g.code);

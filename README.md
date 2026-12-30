@@ -12,7 +12,7 @@ Dere spiller i nettleseren. Ingen trenger å laste ned en app eller opprette en 
 
 1. **Skann QR-koden på TV-en** med mobilkameraet. Du kan også åpne spilladressen fra verten, skrive inn den firesifrede spillkoden og trykke **Bli med**.
 2. Velg kallenavn og figur. Trykk **Bli med** og sjekk at navnet ditt vises på TV-en.
-3. Alle quizspørsmål har svaralternativer. Trykk på svaret på mobilen før tiden går ut. Svaret sendes med én gang. Les teksten: Alternativene stokkes separat på hver mobil og TV. Når alle mulige rekkefølger er brukt, kan flere få samme rekkefølge.
+3. Svaralternativene stokkes én gang per spørsmål og vises i samme rekkefølge på TV-en og alle mobilene. Trykk på svaret på mobilen før tiden går ut. Svaret sendes med én gang.
 4. Se etter **Svar registrert!** Når fasiten på et quizspørsmål vises, kan du trykke **Kilde**.
 
 Har du blitt **trygg**? Da slipper du finalen. Du kan fortsatt spille for moro skyld, men du tar ikke poeng eller plasseringer fra dem som fortsatt konkurrerer.

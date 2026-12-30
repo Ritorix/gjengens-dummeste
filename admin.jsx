@@ -254,7 +254,10 @@ function Editor({ tab, data, initial, close, save }) {
             ) : (
               <>
                 <b>Marker riktig svar</b>
-                <small>Svaralternativene stokkes for hver spiller.</small>
+                <small>
+                  Svaralternativene stokkes én gang per spørsmål og vises i
+                  samme rekkefølge på alle enheter.
+                </small>
                 {x.options.map((o, i) => (
                   <div className="row" key={i}>
                     <input

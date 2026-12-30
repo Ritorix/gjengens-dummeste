@@ -28,28 +28,6 @@ export const playing = (g) =>
   active(g).filter((p) => !g.tie || g.tie.includes(p.id));
 export const answered = (g, p) => Object.hasOwn(g.answers, p.id);
 
-// Rotate a shuffled list for each group of N players. Permuting the tail
-// between groups gives N! distinct orders before a layout is reused.
-export function dealOptions(g) {
-  g.optionOrders = {};
-  if (!["choice", "closest"].includes(g.q?.type)) return;
-  const base = shuffle(g.q.options);
-  const n = base.length;
-  // The shared screen takes the next layout after the phones.
-  [...shuffle(g.players), null].forEach((player, i) => {
-    const order = [...base];
-    let rank = Math.floor(i / n);
-    for (let j = 1; j < n - 1 && rank; j++) {
-      const k = j + (rank % (n - j));
-      [order[j], order[k]] = [order[k], order[j]];
-      rank = Math.floor(rank / (n - j));
-    }
-    const offset = i % n;
-    const options = order.slice(offset).concat(order.slice(0, offset));
-    if (player) g.optionOrders[player.id] = options;
-    else g.q.options = options;
-  });
-}
 const normalize = (s) => s.trim().toLowerCase().normalize();
 const numeric = (s) => Number(s.replace(",", "."));
 export function validate(q) {
@@ -387,7 +365,7 @@ export function ask(g, repeat = false, replace = false) {
   g.ready = [];
   g.sharing = null;
   g.taskWinner = null;
-  dealOptions(g);
+  if (!isTask(g.q)) g.q.options = shuffle(g.q.options);
   g.turn = randomUUID();
   g.answers = {};
   g.finishes = [];

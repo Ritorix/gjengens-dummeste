@@ -911,9 +911,8 @@ test(
     const layouts = await Promise.all(
       players.map(async (p) => (await p.send("watch", code)).q.options),
     );
-    assert.equal(new Set(layouts.map((x) => JSON.stringify(x))).size, 20);
-    for (const answers of layouts)
-      assert.deepEqual([...answers].sort(), [...game.q.options].sort());
+    const screen = await tv.send("watch", code);
+    for (const answers of layouts) assert.deepEqual(answers, screen.q.options);
     assert.equal(game.q.source, null);
     assert.equal(game.q.answer, null);
     await one.send("answer", code, { turn: game.turn, value: "12" });
@@ -1164,7 +1163,13 @@ test(
     const options = await Promise.all(
       phones.map((p) => p.locator(".choices button").allTextContents()),
     );
-    assert.equal(new Set(options.map((o) => JSON.stringify(o))).size, 3);
+    const screenOptions = await tv.locator(".choices .panel").allTextContents();
+    assert(screenOptions.length >= 2);
+    for (const answers of options)
+      assert.deepEqual(
+        answers.map((text) => text.slice(1)),
+        screenOptions,
+      );
     const colors = (p) =>
       p
         .locator(".choices > *")

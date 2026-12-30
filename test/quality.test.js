@@ -95,15 +95,11 @@ test("100 full games: 1–20 players, five setups, ties, scoring and finals", (t
         turns++;
         if (g.tie) ties++;
         if (!isTask(g.q)) {
-          const orders = Object.values(g.optionOrders);
-          assert.equal(orders.length, n);
-          const permutations = g.q.options.reduce((v, _, i) => v * (i + 1), 1);
-          assert.equal(
-            new Set(orders.map((o) => JSON.stringify(o))).size,
-            Math.min(n, permutations),
+          const original = bank.questions.find((q) => q.id === g.q.id);
+          assert.deepEqual(
+            [...g.q.options].sort(),
+            [...original.options].sort(),
           );
-          for (const order of orders)
-            assert.deepEqual([...order].sort(), [...g.q.options].sort());
         }
         // Identical scores force a tiebreaker. Only the remaining slots answer
         // in the tiebreaker, even when all non-competing phones also respond.
