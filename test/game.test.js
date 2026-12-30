@@ -11,6 +11,9 @@ import {
   next,
   validate,
   hideGrid,
+  playing,
+  confirmTask,
+  beginQuestion,
   ask,
 } from "../game.js";
 import { execFileSync, spawn } from "node:child_process";
@@ -30,6 +33,37 @@ const config = {
   explain: true,
   practical: false,
 };
+function readyAll(g) {
+  assert.equal(g.phase, "instructions");
+  assert.equal(g.deadline, null);
+  for (const p of playing(g)) confirmTask(g, p, g.turn);
+  assert.equal(g.phase, "countdown");
+  beginQuestion(g);
+}
+test("practical tasks wait for each competitor and reset on repeat", () => {
+  for (const pack of ["Fingerferdig", "Hanois tårn"]) {
+    const g = { players: ["a", "b", "c"].map((id) => ({ id })) };
+    start(g, seed(), { ...config, practical: true, packs: [pack] });
+    const [a, b, c] = g.players;
+    c.safe = true;
+    const turn = g.turn;
+    assert.throws(() => confirmTask(g, c, turn));
+    confirmTask(g, a, turn);
+    confirmTask(g, a, turn);
+    assert.deepEqual(g.ready, ["a"]);
+    assert.equal(g.phase, "instructions");
+    assert.throws(() => submit(g, a, turn, g.q.answer));
+    confirmTask(g, b, turn);
+    assert.equal(g.phase, "countdown");
+    assert.throws(() => submit(g, a, turn, g.q.answer));
+    beginQuestion(g);
+    assert.equal(g.phase, g.q.type === "grid" ? "preview" : "question");
+    ask(g, true);
+    assert.throws(() => confirmTask(g, a, turn));
+    assert.deepEqual(g.ready, []);
+    readyAll(g);
+  }
+});
 test("random category draws cycle without repeats and keep a fixed finale reserved", () => {
   const bank = seed();
   bank.questions = bank.questions.slice(0, 4);
@@ -179,6 +213,7 @@ test("swapping Hanoi changes the task but leaves the next fixed Hanoi intact", (
   ask(g, false, true);
   assert.equal(g.q.type, "grid");
   assert.equal(g.number, 1);
+  readyAll(g);
   hideGrid(g);
   reveal(g, () => true);
   next(g);
@@ -329,6 +364,7 @@ test("a preset restricts penalties, validates references and times practical tas
   };
   start(game, bank, settings);
   assert.deepEqual(game.rules, [rule]);
+  readyAll(game);
   assert.equal(game.duration, grid.preview * 1000);
   hideGrid(game);
   assert.equal(game.duration, 21000);
@@ -426,6 +462,7 @@ test("category filters, ordered tasks and a separate finale drive both play and 
   reveal(g, () => true);
   next(g);
   assert.equal(g.q.id, grid.id);
+  readyAll(g);
   hideGrid(g);
   reveal(g, () => true);
   next(g);
@@ -444,6 +481,7 @@ test("Hanoi: legal solutions, invalid moves and scoring", () => {
   }
   const g = { players: ["a", "b", "c"].map((id) => ({ id, name: id })) };
   start(g, seed(), { ...config, practical: true, packs: ["Hanois tårn"] });
+  readyAll(g);
   assert.equal(g.duration, 60000);
   for (const moves of ["AC", "CA", "ACAC", "AA", "XY", "ABC", "ACACAC"]) {
     assert.throws(() => submit(g, g.players[0], g.turn, moves));
@@ -465,6 +503,7 @@ test("Hanoi places survive retries and pauses, and repeat cancels exact points",
     start(g, bank, { ...config, practical: true, packs: [q.pack] });
     const [a, b, c, d, e, f] = g.players;
     f.safe = true;
+    readyAll(g);
     const finish = (p, ms) =>
       submit(g, p, g.turn, shortest(3), g.deadline - g.duration + ms);
     finish(f, 1000);
@@ -523,6 +562,7 @@ test("random grid is shared, repeatable and scored only after preview", () => {
     assert.throws(() => submit(g, g.players[0], g.turn, answer));
     ask(g, true);
     assert.equal(g.q.answer, answer);
+    readyAll(g);
     hideGrid(g);
     for (const p of g.players) submit(g, p, g.turn, answer);
     reveal(g, () => true);
@@ -910,7 +950,7 @@ test(
 );
 test(
   "Chrome: TV, phones, reload, answer reveal, admin editing",
-  { skip: !process.env.BROWSER_TEST, timeout: 45000 },
+  { skip: !process.env.BROWSER_TEST, timeout: 60000 },
   async (t) => {
     const { url } = await server(t);
     const browser = await chromium.launch({ channel: "chrome" });
@@ -1095,6 +1135,17 @@ test(
       .getByLabel("Velg spilloppsett")
       .selectOption({ label: "Mønsterspill" });
     await tv.getByText("Start spillet").click();
+    async function acceptInstructions() {
+      await tv.getByText("0 av 3 er klare").waitFor();
+      for (const p of phones.slice(0, 2))
+        await p.getByText("Jeg har forstått – jeg er klar!").click();
+      await tv.getByText("2 av 3 er klare").waitFor();
+      await phones[0].reload();
+      await phones[0].getByText(/Du er klar!/).waitFor();
+      await phones[2].getByText("Jeg har forstått – jeg er klar!").click();
+      await tv.getByText("Se på mobilen!").waitFor();
+    }
+    await acceptInstructions();
     const pattern = async (p) =>
       p
         .locator(".tiles [aria-pressed=true]")
@@ -1132,6 +1183,7 @@ test(
       .getByLabel("Velg spilloppsett")
       .selectOption({ label: "Tårnspill" });
     await tv.getByText("Start spillet").click();
+    await acceptInstructions();
     const tap = async (peg) => phone.getByLabel("Stolpe " + peg).click();
     await tap("A");
     await tap("C");

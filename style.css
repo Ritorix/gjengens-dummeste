@@ -449,6 +449,20 @@ footer span,
   padding: 10px 0;
   gap: 12px;
 }
+.task-example {
+  width: min(100%, 360px);
+  gap: 8px;
+}
+.task-example .tiles {
+  width: 158px;
+  gap: 5px;
+}
+.task-example .post {
+  height: 80px;
+}
+.task-example .disk {
+  height: 24px;
+}
 .tower {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

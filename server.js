@@ -31,6 +31,8 @@ import {
   submit,
   undoReveal,
   ask,
+  confirmTask,
+  beginQuestion,
   hideGrid,
 } from "./game.js";
 
@@ -396,12 +398,13 @@ const stats = (g) =>
     total: p.total,
     online: online(g, p),
     answered: answered(g, p),
+    ready: g.phase === "instructions" ? g.ready.includes(p.id) : undefined,
   }));
 function view(g, key) {
   const me = player(g, key);
   const host = g.host === key || g.tv === key;
   const q = g.q;
-  const show = !["question", "preview"].includes(g.phase);
+  const show = ["reveal", "round", "done"].includes(g.phase);
   return {
     code: g.code,
     rev: g.rev,
@@ -494,7 +497,10 @@ for (const { value } of db
     db.prepare("DELETE FROM store WHERE key=?").run("room:" + g.code);
     continue;
   }
-  if (["question", "preview"].includes(g.phase) && g.paused == null)
+  if (
+    ["countdown", "question", "preview"].includes(g.phase) &&
+    g.paused == null
+  )
     g.paused = Math.max(3000, g.deadline - (g.savedAt || g.updated));
   commit({ ...g, savedAt: null });
 }
@@ -568,6 +574,9 @@ function action(s, a) {
       key,
       name: (p?.name || a.name).slice(0, 20),
     });
+  } else if (a.type === "ready") {
+    check(p);
+    confirmTask(g, p, a.turn);
   } else if (a.type === "answer") {
     check(p);
     if (a.turn === g.turn && answered(g, p)) return { answer: g.answers[p.id] };
@@ -628,7 +637,7 @@ function action(s, a) {
         break;
       }
       case "pause":
-        check(["question", "preview"].includes(g.phase));
+        check(["countdown", "question", "preview"].includes(g.phase));
         if (g.paused == null) g.paused = Math.max(0, g.deadline - Date.now());
         else {
           g.deadline = Date.now() + g.paused;
@@ -694,7 +703,7 @@ io.on("connection", (s) => {
     const p = player(room, s.data.key);
     if (
       p &&
-      ["question", "preview"].includes(room.phase) &&
+      ["countdown", "question", "preview"].includes(room.phase) &&
       !online(room, p) &&
       !room.absent.includes(p.id)
     )
@@ -705,12 +714,13 @@ io.on("connection", (s) => {
 setInterval(() => {
   for (const room of rooms.values()) {
     if (
-      ["question", "preview"].includes(room.phase) &&
+      ["countdown", "question", "preview"].includes(room.phase) &&
       room.paused == null &&
       room.deadline <= Date.now()
     ) {
       const g = structuredClone(room);
-      if (g.phase === "preview") hideGrid(g);
+      if (g.phase === "countdown") beginQuestion(g);
+      else if (g.phase === "preview") hideGrid(g);
       else reveal(g, (p) => online(g, p));
       commit(g);
     }

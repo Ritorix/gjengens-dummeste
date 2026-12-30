@@ -9,6 +9,8 @@ import {
   reveal,
   next,
   hideGrid,
+  confirmTask,
+  beginQuestion,
 } from "../game.js";
 import { isTask, roundCount } from "../setup.js";
 
@@ -81,6 +83,12 @@ test("100 full games: 1–20 players, five setups, ties, scoring and finals", (t
           next(g);
           assert(g.solo || active(g).every((p) => p.score === 0));
           continue;
+        }
+        if (isTask(g.q)) {
+          assert.equal(g.phase, "instructions");
+          for (const p of playing(g)) confirmTask(g, p, g.turn);
+          assert.equal(g.phase, "countdown");
+          beginQuestion(g);
         }
         if (g.phase === "preview") hideGrid(g);
         assert.equal(g.phase, "question");

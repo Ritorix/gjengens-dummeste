@@ -3,6 +3,7 @@ import { replay, shortest } from "./hanoi.js";
 
 import {
   schedule,
+  isTask,
   escapeCount,
   stageError,
   stageFor,
@@ -382,7 +383,7 @@ export function ask(g, repeat = false, replace = false) {
       } while (g.q.answer === previous);
     }
   }
-  g.phase = g.q.type === "grid" ? "preview" : "question";
+  g.ready = [];
   dealOptions(g);
   g.turn = randomUUID();
   g.answers = {};
@@ -390,11 +391,29 @@ export function ask(g, repeat = false, replace = false) {
   g.absent = [];
   g.correct = [];
   g.prompts = [];
+  g.paused = null;
+  if (isTask(g.q)) {
+    g.phase = "instructions";
+    g.duration = g.deadline = null;
+  } else beginQuestion(g);
+}
+export function confirmTask(g, p, turn) {
+  check(turn === g.turn && playing(g).includes(p));
+  if (g.ready.includes(p.id)) return;
+  check(g.phase === "instructions");
+  g.ready.push(p.id);
+  if (playing(g).every((x) => g.ready.includes(x.id))) {
+    g.phase = "countdown";
+    g.duration = 3500; // Three seconds, then half a second for “START!”
+    g.deadline = Date.now() + g.duration;
+  }
+}
+export function beginQuestion(g) {
+  g.phase = g.q.type === "grid" ? "preview" : "question";
   g.duration =
     (g.phase === "preview" ? g.q.preview : g.q.seconds || g.config.seconds) *
     1000;
   g.deadline = Date.now() + g.duration;
-  g.paused = null;
 }
 export function hideGrid(g) {
   g.phase = "question";

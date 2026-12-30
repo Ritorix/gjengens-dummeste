@@ -24,7 +24,7 @@ import "@fontsource/dm-sans/400.css";
 import "@fontsource/dm-sans/700.css";
 import "./style.css";
 import Admin from "./admin.jsx";
-import { Hanoi, HanoiSolution, HanoiPractice } from "./Hanoi.jsx";
+import { Hanoi, HanoiSolution, HanoiPractice, HanoiExample } from "./Hanoi.jsx";
 import { SetupFields, TimeEstimate, EstimatePlayers } from "./SetupFields.jsx";
 import { estimate } from "./setup.js";
 
@@ -393,6 +393,14 @@ function Roster({ g, act }) {
             <WifiOff />
           ) : p.safe ? (
             "Trygg"
+          ) : g.phase === "instructions" ? (
+            p.ready ? (
+              "Klar"
+            ) : g.tie && !g.tie.includes(p.id) ? (
+              "–"
+            ) : (
+              "Leser"
+            )
           ) : g.phase === "question" ? (
             p.answered ? (
               <Check />
@@ -480,6 +488,91 @@ function Tiles({ pattern = "", change, mine }) {
         );
       })}
     </div>
+  );
+}
+function TaskExample({ hanoi }) {
+  const [step, setStep] = useState(0);
+  const patterns = ["2,7,9", "2,7,9", "", "2", "2,7", "2,7,9"];
+  const steps = hanoi ? 4 : patterns.length;
+  useEffect(() => {
+    const timer = setInterval(() => setStep((i) => (i + 1) % steps), 1300);
+    return () => clearInterval(timer);
+  }, [steps]);
+  return (
+    <div className="stack center task-example">
+      <small>Eksempel</small>
+      {hanoi ? (
+        <HanoiExample step={step} />
+      ) : (
+        <>
+          <Tiles pattern={patterns[step]} />
+          <b>
+            {step < 2
+              ? "Husk rutene"
+              : step === 5
+                ? "Lås mønster"
+                : "Trykk på de samme rutene"}
+          </b>
+        </>
+      )}
+    </div>
+  );
+}
+function Instructions({ g, act, online }) {
+  const hanoi = g.q.type === "hanoi";
+  const players = g.players.filter(
+    (p) => !p.safe && (!g.tie || g.tie.includes(p.id)),
+  );
+  const me = players.find((p) => p.id === g.me);
+  return (
+    <>
+      <h2>{hanoi ? "Hanois tårn" : "Mønster"}</h2>
+      {hanoi ? (
+        <p>
+          Flytt hele tårnet fra A til C. Bruk B som mellomstasjon. Trykk først
+          på stolpen du flytter fra, så på stolpen du flytter til. Du kan bare
+          flytte den øverste skiven. Legg aldri en større skive oppå en mindre.{" "}
+          <b>Den raskeste får flest poeng.</b>
+        </p>
+      ) : (
+        <p>
+          Husk hvilke {g.q.tiles} ruter som lyser på mobilen. Når mønsteret
+          forsvinner, trykker du på de samme rutene i valgfri rekkefølge. Trykk
+          igjen for å angre et valg. Avslutt med <b>«Lås mønster»</b>.
+        </p>
+      )}
+      <TaskExample hanoi={hanoi} />
+      {me &&
+        (me.ready ? (
+          <b className="good">Du er klar! Venter på de andre …</b>
+        ) : (
+          <button
+            disabled={!online}
+            onClick={() => act("ready", { turn: g.turn })}
+          >
+            Jeg har forstått – jeg er klar!
+          </button>
+        ))}
+      <small role="status">
+        {players.filter((p) => p.ready).length} av {players.length} er klare
+      </small>
+    </>
+  );
+}
+function Countdown({ g, offset }) {
+  const [now, tick] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 50);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.ceil((g.deadline - now - offset - 500) / 1000);
+  return (
+    <>
+      <h2>Se på mobilen!</h2>
+      <h1 className="good" role="status">
+        {g.paused != null ? "Pause" : seconds > 0 ? seconds : "START!"}
+      </h1>
+    </>
   );
 }
 function GridTask({ g, submit }) {
@@ -757,7 +850,11 @@ function Game({ g, act, offset, online }) {
                       .join(", ")}
                   </b>
                 )}
-                {["question", "preview"].includes(g.phase) ? (
+                {g.phase === "instructions" ? (
+                  <Instructions key={g.turn} {...{ g, act, online }} />
+                ) : g.phase === "countdown" ? (
+                  <Countdown {...{ g, offset }} />
+                ) : ["question", "preview"].includes(g.phase) ? (
                   <Answer key={g.turn} {...{ g, offset, online }} />
                 ) : g.phase === "reveal" ? (
                   <>
@@ -875,7 +972,7 @@ function Game({ g, act, offset, online }) {
                 <button onClick={() => act("reset")}>Spill igjen</button>
               ) : (
                 <>
-                  {["preview", "question"].includes(g.phase) ? (
+                  {["countdown", "preview", "question"].includes(g.phase) ? (
                     <div className="row">
                       <button
                         className="secondary"
@@ -888,6 +985,8 @@ function Game({ g, act, offset, online }) {
                         <button onClick={() => act("reveal")}>Vis svar</button>
                       )}
                     </div>
+                  ) : g.phase === "instructions" ? (
+                    <small>Nedtellingen starter når alle er klare.</small>
                   ) : (
                     <button onClick={() => act("next")}>
                       Fortsett <ChevronRight />
