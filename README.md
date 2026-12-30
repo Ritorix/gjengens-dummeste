@@ -55,7 +55,7 @@ Ved omspill erstattes håndplukkede spørsmål med nye spørsmål fra samme kate
 
 **Tilfeldig trekking** er på som standard for hver kategori. Slå det av for å bruke rekkefølgen i spørsmålsbanken. Rekkefølgen på kategorier, praktiske oppgaver og håndplukkede spørsmål ligger fast.
 
-Spillet holder oversikt over hvilke spørsmål som er vist, også i omspill og finale. Det sparer håndplukkede spørsmål til den valgte plassen så langt det er mulig. Når en kategori er tom, starter en ny trekning. Antallet i spillbyggeren tar hensyn til hvor mange runder som spilles med valgt antall spillere, uten omspill.
+Spillet holder oversikt over hvilke spørsmål som er vist, også i omspill og finale. Det sparer håndplukkede spørsmål til den valgte plassen så langt det er mulig. Når en kategori er tom, starter en ny trekning. Telleren ved kategorien viser hvor mange spørsmål du har valgt akkurat der. Et eget varsel under finalen tar med alle rundene ved valgt antall spillere, uten omspill.
 
 **Unngå spørsmål fra forrige spill** er på som standard. Ved tilfeldig trekking prioriteres spørsmål som ikke var med i forrige fullførte spill på samme vertsskjerm. Dette gjelder både **Spill igjen** og nye rom i samme nettleser så lenge det forrige rommet er lagret. Er det for få nye spørsmål, brukes gamle om igjen. Å gjenta en oppgave fra vertskontrollene gir samme oppgave.
 

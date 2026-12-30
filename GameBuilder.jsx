@@ -51,7 +51,12 @@ export default function GameBuilder({ initial, data, events, save, close }) {
   const { choices } = schedule(items, draft);
   const error = stageError(stages, choices);
   const time = estimate(items, draft, players);
-  const usage = questionUsage(draft, players, choices);
+  const repeats = [...questionUsage(draft, players, choices)].filter(
+    ([slot, stats]) =>
+      stats.count > stats.available &&
+      (slot !== "quiz" ||
+        stages.some((row) => row.some((b) => b.slot === "quiz"))),
+  );
   const patch = (changes) => set({ ...draft, ...changes });
   const update = (fn) => {
     const next = stages.map((row) => [...row]);
@@ -336,7 +341,6 @@ export default function GameBuilder({ initial, data, events, save, close }) {
                     const fixed =
                       b.slot.startsWith("q:") || b.slot.startsWith("id:");
                     const draw = b.slot === "quiz" || b.slot.startsWith("cat:");
-                    const stats = usage.get(b.slot);
                     return (
                       <div
                         className="build-block"
@@ -384,21 +388,10 @@ export default function GameBuilder({ initial, data, events, save, close }) {
                               Tilfeldig trekking
                             </label>
                             <small>
-                              {stats?.count ?? 0} av {choice?.items.length ?? 0}{" "}
-                              {b.slot === "quiz"
-                                ? "spørsmål totalt"
-                                : "i kategorien"}{" "}
-                              med {players}{" "}
-                              {players === 1 ? "spiller" : "spillere"}
+                              {b.count} av {choice?.items.length ?? 0} spørsmål
+                              valgt
                             </small>
                           </div>
-                        )}
-                        {stats && stats.count > stats.available && (
-                          <small className="repeat-warning" role="status">
-                            {fixed
-                              ? "Dette spørsmålet kommer flere ganger."
-                              : `${stats.count} spørsmål valgt, men bare ${stats.available} tilgjengelig. Enkelte spørsmål vil gjentas.`}
-                          </small>
                         )}
                         <div className="block-tools">
                           {!fixed && (
@@ -474,6 +467,25 @@ export default function GameBuilder({ initial, data, events, save, close }) {
                 </section>
               </React.Fragment>
             ))}
+            {repeats.length > 0 && (
+              <section className="repeat-summary" role="status">
+                <b>
+                  Hele spillet med {players}{" "}
+                  {players === 1 ? "spiller" : "spillere"}
+                </b>
+                <p>
+                  Enkelte spørsmål vil gjentas når vi teller med alle runder og
+                  finalen.
+                </p>
+                {repeats.map(([slot, stats]) => (
+                  <small className="repeat-warning" key={slot}>
+                    {slot.startsWith("q:")
+                      ? `«${stats.name}» er med ${stats.count} ganger.`
+                      : `${slot === "quiz" ? "Alle kategorier" : stats.name}: ${stats.count} spørsmål totalt, ${stats.available} tilgjengelig.`}
+                  </small>
+                ))}
+              </section>
+            )}
           </div>
         </div>
         {section === "rules" && (

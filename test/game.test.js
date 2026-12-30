@@ -678,6 +678,21 @@ test(
       await builder.locator(".builder").waitFor({ state: "hidden" });
     }
     await builder.setViewportSize({ width: 1280, height: 900 });
+    await builder.getByText("Opprett spilloppsett").click();
+    await builder.getByLabel("Beregn spilletid for").selectOption("4");
+    await builder.getByRole("button", { name: /^Lurespørsmål/ }).click();
+    await builder.getByLabel("Antall").fill("5");
+    await builder.getByLabel("Legg til i").selectOption({ label: "Finale" });
+    await builder.getByRole("button", { name: /^Norge rundt/ }).click();
+    const counter = builder.locator(".draw-settings small").first();
+    assert.equal(await counter.innerText(), "5 av 5 spørsmål valgt");
+    await builder
+      .getByText("Lurespørsmål: 10 spørsmål totalt, 5 tilgjengelig.")
+      .waitFor();
+    await builder.getByLabel("Beregn spilletid for").selectOption("3");
+    assert.equal(await counter.innerText(), "5 av 5 spørsmål valgt");
+    assert.equal(await builder.locator(".repeat-warning").count(), 0);
+    await builder.getByLabel("Lukk", { exact: true }).click();
     await builder.getByTitle("Dupliser").first().click();
     await builder.getByLabel("Navn på spillet").fill("Blandet");
     await builder.getByTitle("Dupliser runde").click();

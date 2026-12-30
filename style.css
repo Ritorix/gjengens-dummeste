@@ -630,7 +630,8 @@ footer span,
 .build-block {
   background: #39295a;
 }
-.stage-card {
+.stage-card,
+.repeat-summary {
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 10px;
