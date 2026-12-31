@@ -9,6 +9,7 @@ import {
   Users,
   Copy,
   Maximize,
+  Minimize,
   Pause,
   Play,
   Volume2,
@@ -761,6 +762,86 @@ function Question({ q }) {
     </>
   );
 }
+function Missions({ missions, act, online }) {
+  const required = missions.some((m) => !m.received || m.due);
+  const list = (
+    <div className="stack">
+      {missions.map((m) => (
+        <div className="panel stack" key={m.id}>
+          <b>🤫 Hemmelig oppdrag</b>
+          <p>{m.text}</p>
+          <small>
+            {m.due
+              ? "Gjennomfør oppdraget før spillet går videre."
+              : m.received
+                ? "Mottatt · Gjennomfør før runden er slutt."
+                : "Bekreft mottak nå. Du kan gjennomføre senere i runden."}
+          </small>
+          <button
+            disabled={!online}
+            onClick={() =>
+              act(m.received ? "completeMission" : "receiveMission", {
+                id: m.id,
+              })
+            }
+          >
+            {m.received
+              ? "Jeg har gjennomført oppdraget"
+              : "Jeg har mottatt oppdraget"}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+  if (required) return list;
+  return (
+    <details>
+      <summary>🤫 Mine oppdrag ({missions.length}) · Ikke fullført</summary>
+      {list}
+    </details>
+  );
+}
+
+function FullscreenButton() {
+  const root = document.documentElement;
+  const webkit = document.fullscreenEnabled === undefined;
+  const enabled = webkit
+    ? document.webkitFullscreenEnabled
+    : document.fullscreenEnabled;
+  const enter = webkit ? root.webkitRequestFullscreen : root.requestFullscreen;
+  const exit = webkit ? document.webkitExitFullscreen : document.exitFullscreen;
+  const isActive = () =>
+    !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const [active, setActive] = useState(isActive);
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    const change = webkit ? "webkitfullscreenchange" : "fullscreenchange";
+    const error = webkit ? "webkitfullscreenerror" : "fullscreenerror";
+    const sync = () => setActive(isActive());
+    const onError = () => setBlocked(true);
+    document.addEventListener(change, sync);
+    document.addEventListener(error, onError);
+    return () => {
+      document.removeEventListener(change, sync);
+      document.removeEventListener(error, onError);
+    };
+  }, [webkit]);
+  if (!enabled || !enter || !exit || (blocked && !active)) return null;
+  async function toggle() {
+    try {
+      if (isActive()) await exit.call(document);
+      else await enter.call(root);
+    } catch {
+      setBlocked(true);
+    }
+  }
+  const label = active ? "Avslutt fullskjerm" : "Vis i fullskjerm";
+  return (
+    <button className="plain" aria-label={label} title={label} onClick={toggle}>
+      {active ? <Minimize /> : <Maximize />}
+    </button>
+  );
+}
 function Game({ g, act, offset, online }) {
   const me = g.players.find((p) => p.id === g.me);
   const [sound, mute] = useState(false);
@@ -798,12 +879,7 @@ function Game({ g, act, offset, online }) {
           >
             {sound ? <Volume2 /> : <VolumeX />}
           </button>
-          <button
-            className="plain"
-            onClick={() => document.documentElement.requestFullscreen?.()}
-          >
-            <Maximize />
-          </button>
+          <FullscreenButton />
         </div>
       </nav>
       {!playing ? (
@@ -852,6 +928,9 @@ function Game({ g, act, offset, online }) {
                       .map((p) => p.name)
                       .join(", ")}
                   </b>
+                )}
+                {g.missions?.length > 0 && (
+                  <Missions missions={g.missions} act={act} online={online} />
                 )}
                 {g.phase === "instructions" ? (
                   <Instructions key={g.turn} {...{ g, act, online }} />
@@ -953,7 +1032,7 @@ function Game({ g, act, offset, online }) {
             {g.host &&
               (lobby ? (
                 <SettingsPanel {...{ act, g }} />
-              ) : done && !g.sharing?.deadline ? (
+              ) : done && !g.sharing?.deadline && !g.waiting ? (
                 <button onClick={() => act("reset")}>Spill igjen</button>
               ) : (
                 <>
@@ -977,14 +1056,33 @@ function Game({ g, act, offset, online }) {
                     <button onClick={() => act("finishSharing")}>
                       Avslutt utdeling
                     </button>
+                  ) : g.waiting ? (
+                    <button disabled>
+                      {done ? "Spill igjen" : "Fortsett"}
+                    </button>
                   ) : (
                     <button onClick={() => act("next")}>
                       Fortsett <ChevronRight />
                     </button>
                   )}
+                  {g.waiting && (
+                    <b role="status">Venter på at alle er klare …</b>
+                  )}
                   <details>
                     <summary>Vertskontroller</summary>
                     <div className="stack">
+                      {g.waiting && (
+                        <button
+                          className="secondary"
+                          onClick={() =>
+                            confirm(
+                              "Gå videre uten de manglende bekreftelsene?",
+                            ) && act("overrideMissions")
+                          }
+                        >
+                          Overstyr venting
+                        </button>
+                      )}
                       {["question", "reveal"].includes(g.phase) && (
                         <>
                           {g.canRepeat && (
@@ -997,13 +1095,15 @@ function Game({ g, act, offset, online }) {
                           </button>
                         </>
                       )}
-                      <button
-                        onClick={() =>
-                          confirm("Avslutte spillet?") && act("reset")
-                        }
-                      >
-                        Tilbake til lobby
-                      </button>
+                      {!done && (
+                        <button
+                          onClick={() =>
+                            confirm("Avslutte spillet?") && act("reset")
+                          }
+                        >
+                          Tilbake til lobby
+                        </button>
+                      )}
                     </div>
                   </details>
                 </>

@@ -177,6 +177,7 @@ export function start(g, content, options) {
     (q) => q.enabled && !isTask(q) && !selected.has(q.id),
   );
   g.drawCounts = [];
+  g.usedMissions = [];
   g.previousIds =
     options.avoidPrevious === false ? [] : (g.lastGame?.ids ?? []);
   g.rules = content.rules.filter(
@@ -194,6 +195,7 @@ export function start(g, content, options) {
   newRound(g);
 }
 function newRound(g) {
+  g.missions = [];
   g.round++;
   g.number = 0;
   g.tie = null;
@@ -489,13 +491,65 @@ export function award(g, p) {
   return g.finishes?.find((f) => f.id === p.id)?.points ?? (g.double ? 2 : 1);
 }
 export function undoReveal(g) {
+  g.missions = (g.missions ?? []).filter((m) => m.turn !== g.turn);
   for (const p of g.players)
     if (g.correct.includes(p.id)) {
       p.total--;
       p.score -= award(g, p);
     }
 }
+
+function missionsDue(g) {
+  return (
+    g.phase === "round" ||
+    g.phase === "done" ||
+    (g.phase === "reveal" && g.number >= lengthOfRound(g))
+  );
+}
+
+function blocksProgress(g, mission) {
+  return !mission.received || (missionsDue(g) && !mission.completed);
+}
+
+export function waitingForMissions(g) {
+  return (g.missions ?? []).some((m) => blocksProgress(g, m));
+}
+
+export function personalMissions(g, player) {
+  if (!player) return [];
+  return (g.missions ?? [])
+    .filter((m) => m.player === player.id && !m.completed)
+    .map(({ id, text, received }) => ({
+      id,
+      text,
+      received,
+      due: missionsDue(g),
+    }));
+}
+
+export function confirmMission(g, player, id, action) {
+  const mission = g.missions?.find(
+    (m) => m.id === id && m.player === player.id,
+  );
+  check(mission, "Oppdraget finnes ikke lenger.");
+  if (action === "receiveMission") mission.received = true;
+  else {
+    check(
+      action === "completeMission" && mission.received,
+      "Bekreft mottak først.",
+    );
+    mission.completed = true;
+  }
+}
+
+export function overrideMissions(g) {
+  check(waitingForMissions(g));
+  g.missions = g.missions.filter((m) => !blocksProgress(g, m));
+}
+
 function prompt(g, event, p) {
+  const allowPrivate =
+    g.phase !== "reveal" || (!g.tie && g.number <= lengthOfRound(g) - 2);
   const rules = g.rules.filter((r) => r.event === event);
   const override = event === "wrong" && rules.find((r) => r.id === g.q.rule);
   const matches = rules.filter(
@@ -503,9 +557,16 @@ function prompt(g, event, p) {
       (!r.category || r.category === g.q.category) &&
       (!r.round || r.round === g.round),
   );
+  // Track the template before substituting names, across all rounds.
+  const available = (rule) =>
+    rule.display !== "phone" ||
+    (allowPrivate && !g.usedMissions?.includes(normalize(rule.text)));
+  const eligible = matches.filter(available);
+  if (override ? !available(override) : matches.length && !eligible.length)
+    return false;
   const r =
     override ||
-    shuffle(matches).sort(
+    shuffle(eligible).sort(
       (a, b) => !!b.category + !!b.round - (!!a.category + !!a.round),
     )[0] ||
     (!g.config.ruleIds && ["wrong", "timeout"].includes(event)
@@ -515,6 +576,11 @@ function prompt(g, event, p) {
         }
       : null);
   if (!r) return false;
+  if (r.display === "phone") {
+    (g.usedMissions ??= []).push(normalize(r.text));
+    // A group event still issues the mission to just one phone.
+    p ??= g.players[randomInt(g.players.length)];
+  }
   const vars = {
     player: p?.name || "Alle",
     round: g.round,
@@ -525,6 +591,18 @@ function prompt(g, event, p) {
       .map((id) => g.players.find((p) => p.id === id)?.name)
       .join(", "),
   };
+  const text = r.text.replace(/\{(\w+)\}/g, (s, key) => vars[key] ?? s);
+  if (r.display === "phone") {
+    (g.missions ??= []).push({
+      id: randomUUID(),
+      player: p.id,
+      turn: g.turn,
+      text,
+      received: false,
+      completed: false,
+    });
+    return true;
+  }
   g.prompts.push({
     id: p?.id,
     display: r.display,
@@ -533,7 +611,7 @@ function prompt(g, event, p) {
           key === "player" ? s : (vars[key] ?? s),
         )
       : undefined,
-    text: r.text.replace(/\{(\w+)\}/g, (s, key) => vars[key] ?? s),
+    text,
   });
   return true;
 }
@@ -700,7 +778,10 @@ export function reveal(g, online) {
     prompt(g, "all")
   )
     return;
-  for (const p of g.players) {
+  const recipients = g.rules.some((r) => r.display === "phone")
+    ? shuffle(g.players)
+    : g.players;
+  for (const p of recipients) {
     if (!answered(g, p)) {
       if (
         (!g.tie || eligible.includes(p)) &&
@@ -712,11 +793,13 @@ export function reveal(g, online) {
   }
 }
 export function next(g) {
+  check(!waitingForMissions(g), "Venter på at alle er klare.");
   if (g.phase === "round") return newRound(g);
   if (g.phase === "chaos") return ask(g);
   check(g.phase === "reveal");
   g.sharing = null;
   if (g.number < lengthOfRound(g)) return ask(g);
+  g.missions = [];
   g.prompts = [];
   g.turn = randomUUID();
   g.deadline = null;

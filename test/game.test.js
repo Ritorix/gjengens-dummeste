@@ -19,6 +19,10 @@ import {
   sharingView,
   advanceTimedPhase,
   screenPrompts,
+  confirmMission,
+  personalMissions,
+  waitingForMissions,
+  overrideMissions,
   ask,
 } from "../game.js";
 import { execFileSync, spawn } from "node:child_process";
@@ -715,6 +719,175 @@ test("a group challenge never blocks the next challenge", () => {
   g.prompts[0].display = "phone";
   assert.deepEqual(screenPrompts(g), [{ text: "c og b: Mim et dyr." }]);
 });
+test("private missions require receipt per turn and completion before results", () => {
+  const bank = seed();
+  const rule = {
+    id: "hidden",
+    event: "wrong",
+    display: "phone",
+    enabled: true,
+    text: "{player}: Mim et dyr.",
+  };
+  bank.rules = Array.from({ length: 8 }, (_, i) => ({
+    ...rule,
+    id: `hidden-${i}`,
+    text: `${rule.text} (${i})`,
+  }));
+  const g = { players: ["a", "b"].map((id) => ({ id, name: id })) };
+  const [a, b] = g.players;
+  start(g, bank, {
+    ...config,
+    count: 4,
+    final: 4,
+    ruleIds: bank.rules.map((r) => r.id),
+  });
+  for (const final of [false, true]) {
+    assert.equal(g.final, final);
+    for (let i = 1; i <= 4; i++) {
+      g.q.rule = bank.rules[(final ? 4 : 0) + i - 1].id;
+      submit(
+        g,
+        a,
+        g.turn,
+        g.q.options.find((x) => x !== g.q.answer),
+      );
+      submit(g, b, g.turn, g.q.answer);
+      reveal(g, () => true);
+      assert.deepEqual(screenPrompts(g), []);
+      assert.deepEqual(personalMissions(g, b), []);
+      assert.deepEqual(personalMissions(g, null), []);
+      const mine = personalMissions(g, a);
+      assert.equal(mine.length, Math.min(2, i));
+      const { id } = mine.at(-1);
+      if (i <= 2) {
+        assert.throws(() => next(g), /Venter/);
+        assert.throws(() => confirmMission(g, b, id, "receiveMission"));
+        assert.throws(() => confirmMission(g, a, id, "completeMission"));
+        confirmMission(g, a, id, "receiveMission");
+        confirmMission(g, a, id, "receiveMission");
+        assert.equal(waitingForMissions(g), false);
+      } else if (i === 4) {
+        assert(mine.every((m) => m.due && m.received));
+        confirmMission(g, a, id, "completeMission");
+        assert.throws(() => next(g), /Venter/);
+        confirmMission(g, a, mine[0].id, "completeMission");
+      }
+      next(g);
+    }
+    assert.deepEqual(g.missions, []);
+    if (!final) {
+      next(g);
+      advanceTimedPhase(g);
+    }
+  }
+  assert.equal(g.phase, "podium");
+});
+test("group events select one recipient; undo and override do not recycle missions", () => {
+  const bank = seed();
+  bank.rules = [
+    {
+      id: "group",
+      event: "all",
+      display: "phone",
+      enabled: true,
+      text: "Skål!",
+    },
+  ];
+  bank.rules.push({ ...bank.rules[0], id: "second", text: "Syng!" });
+  const g = { players: [{ id: "a" }, { id: "b" }] };
+  start(g, bank, { ...config, count: 4, ruleIds: ["group", "second"] });
+  function miss() {
+    for (const p of g.players)
+      submit(
+        g,
+        p,
+        g.turn,
+        g.q.options.find((x) => x !== g.q.answer),
+      );
+    reveal(g, () => true);
+  }
+  miss();
+  assert.equal(g.missions.length, 1);
+  const { id: first, player } = g.missions[0];
+  confirmMission(
+    g,
+    g.players.find((p) => p.id === player),
+    first,
+    "receiveMission",
+  );
+  next(g);
+  miss();
+  assert.equal(g.missions.length, 2);
+  assert.notEqual(g.missions[0].text, g.missions[1].text);
+  undoReveal(g);
+  ask(g, true);
+  assert.deepEqual(
+    g.missions.map((m) => m.id),
+    [first],
+  );
+  miss();
+  assert(!waitingForMissions(g));
+  next(g);
+  miss();
+  next(g);
+  miss();
+  assert.equal(g.missions.length, 1);
+  assert.throws(() => next(g), /Venter/);
+  overrideMissions(g);
+  next(g);
+  assert.equal(g.phase, "round");
+  assert.equal(g.usedMissions.length, 2);
+});
+test("Max mission is unique across players, rounds, reload and finale; new game resets it", () => {
+  const bank = seed();
+  const mission = bank.rules.find((r) => r.name === "Planer med Max");
+  const duplicate = { ...mission, id: "duplicate" };
+  bank.rules.push(duplicate);
+  const block = [{ slot: "quiz", count: 4 }];
+  const options = {
+    ...config,
+    stages: [block, block, block],
+    ruleIds: [mission.id, duplicate.id],
+  };
+  const g = {
+    players: ["Nik", "Emil", "Kari"].map((id) => ({ id, name: id })),
+  };
+  const miss = () => {
+    const wrong = g.q.options.find((x) => x !== g.q.answer);
+    for (const p of g.players) submit(g, p, g.turn, wrong);
+    reveal(g, () => true);
+  };
+  start(g, bank, options);
+  for (let i = 0; i < 12; i++) {
+    miss();
+    if (!i) {
+      assert.equal(g.missions.length, 1);
+      const m = g.missions[0];
+      assert.equal(m.text, mission.text);
+      const owner = g.players.find((p) => p.id === m.player);
+      confirmMission(g, owner, m.id, "receiveMission");
+      confirmMission(g, owner, m.id, "completeMission");
+      Object.assign(g, JSON.parse(JSON.stringify(g)));
+    } else {
+      assert.equal(g.players.flatMap((p) => personalMissions(g, p)).length, 0);
+      assert.equal(g.usedMissions.length, 1);
+    }
+    next(g);
+    if (g.phase === "round") next(g);
+    if (g.phase === "prepare") advanceTimedPhase(g);
+  }
+  const fresh = { players: g.players };
+  start(fresh, bank, options);
+  assert.equal(fresh.usedMissions.length, 0);
+  submit(
+    fresh,
+    fresh.players[0],
+    fresh.turn,
+    fresh.q.options.find((x) => x !== fresh.q.answer),
+  );
+  reveal(fresh, () => true);
+  assert.equal(fresh.missions.length, 1);
+});
 test("all correct gives one each, validated once per player and turn", () => {
   const g = { players: ["a", "b", "c"].map((id) => ({ id })) };
   const [a, b, c] = g.players;
@@ -1293,6 +1466,28 @@ test(
       "23",
     );
     await builder.getByText("Straffer · 0").waitFor();
+    await builder.evaluate(async () => {
+      const bank = await (await fetch("/api/admin/content")).json();
+      const mission = bank.rules.find((r) => r.name === "Planer med Max");
+      bank.presets.push({
+        ...bank.presets[0],
+        id: "private",
+        name: "Oppdrag",
+        ruleIds: [mission.id],
+        stages: [
+          bank.questions
+            .slice(0, 3)
+            .map((q) => ({ slot: "q:" + q.id, count: 1 })),
+          [{ slot: "quiz", count: 1 }],
+        ],
+      });
+      const res = await fetch("/api/admin/content", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bank),
+      });
+      if (!res.ok) throw Error(await res.text());
+    });
     const tv = await page("/");
     const time = tv.locator("footer .estimate");
     const initial = await time.innerText();
@@ -1310,6 +1505,9 @@ test(
     await tv.getByText("Spilloppsett · Norgesspill").waitFor();
     await tv.getByText("Opprett spill", { exact: true }).click();
     const code = await tv.locator(".pin").textContent();
+    await tv.getByLabel("Vis i fullskjerm").click();
+    await tv.getByLabel("Avslutt fullskjerm").click();
+    await tv.getByLabel("Vis i fullskjerm").waitFor();
     const phones = await Promise.all(
       ["Ola", "Emil", "Kari"].map(async (name) => {
         const p = await page("/join/" + code);
@@ -1319,6 +1517,20 @@ test(
         return p;
       }),
     );
+    await phones[1].addInitScript(() => {
+      Object.defineProperty(document, "fullscreenEnabled", { value: false });
+    });
+    await phones[1].reload();
+    await phones[1].getByText("Venter på spillstart …").waitFor();
+    assert.equal(await phones[1].getByLabel(/fullskjerm/).count(), 0);
+    await phones[2].addInitScript(() => {
+      Element.prototype.requestFullscreen = () =>
+        Promise.reject(new DOMException("Blocked", "NotAllowedError"));
+    });
+    await phones[2].reload();
+    await phones[2].getByText("Venter på spillstart …").waitFor();
+    await phones[2].getByLabel("Vis i fullskjerm").click();
+    await phones[2].getByLabel(/fullskjerm/).waitFor({ state: "detached" });
     await tv.locator("summary").first().click();
     assert.match(await tv.locator(".estimate").innerText(), /3 spillere/);
     await tv.getByText(/1 straff/).waitFor();
@@ -1420,6 +1632,53 @@ test(
     await tv.getByText(/Gjengens Smarteste deler ut 5/).waitFor();
     await tv.getByText("Avslutt utdeling").click();
     await tv.getByText("Spill igjen", { exact: true }).click();
+    await tv.getByText(/Spilloppsett ·/).click();
+    await tv.getByLabel("Velg spilloppsett").selectOption({ label: "Oppdrag" });
+    await tv.getByText("Start spillet").click();
+    const missionText =
+      "Planlegg noe med Max, men kanseller når han ikke jobber";
+    const miss = async (i) => {
+      const q = seed().questions[i];
+      const wrong = q.options.find((x) => x !== q.answer);
+      const buttons = phones[0].locator(".choices button");
+      await buttons.first().waitFor();
+      const index = (await buttons.allTextContents()).findIndex(
+        (s) => s.slice(1) === wrong,
+      );
+      assert(index >= 0);
+      await buttons.nth(index).click();
+      await phones[0].getByText("Svar registrert!").waitFor();
+    };
+    await miss(0);
+    await tv.getByText("Vis svar").click();
+    const waiting = tv.getByText("Venter på at alle er klare …");
+    await waiting.waitFor();
+    assert(
+      await tv
+        .getByRole("button", { name: "Fortsett", exact: true })
+        .isDisabled(),
+    );
+    for (const p of [tv, ...phones.slice(1)])
+      assert.equal(await p.getByText(missionText).count(), 0);
+    await phones[0].getByText(missionText).waitFor();
+    await phones[0].getByText("Jeg har mottatt oppdraget").click();
+    await proceed();
+    await phones[0].reload();
+    await phones[0].getByText(/Mine oppdrag/).click();
+    await phones[0].getByText(missionText).waitFor();
+    await miss(1);
+    await tv.getByText("Vis svar").click();
+    await proceed();
+    await miss(2);
+    await tv.getByText("Vis svar").click();
+    await waiting.waitFor();
+    assert.equal(await phones[0].getByText(missionText).count(), 1);
+    await phones[0].getByText("Jeg har gjennomført oppdraget").click();
+    await proceed();
+    await tv.getByText("Sammenlagt", { exact: true }).waitFor();
+    await tv.getByText("Vertskontroller").click();
+    tv.once("dialog", (d) => d.accept());
+    await tv.getByText("Tilbake til lobby").click();
     await tv.getByText(/Spilloppsett ·/).click();
     await tv
       .getByLabel("Velg spilloppsett")

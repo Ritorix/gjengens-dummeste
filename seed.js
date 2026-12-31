@@ -135,6 +135,18 @@ export function hanoiQuestion() {
   };
 }
 
+export function maxMission() {
+  return {
+    id: randomUUID(),
+    name: "Planer med Max",
+    event: "wrong",
+    display: "phone",
+    text: "Planlegg noe med Max, men kanseller når han ikke jobber",
+    enabled: true,
+    drink: false,
+  };
+}
+
 export function seed() {
   const questions = [];
   function add(
@@ -409,15 +421,17 @@ Lyd går raskere i vann enn i luft.|Sant`.split("\n"))
       ["Rundevinner", "escape", "{player}: Hold en seierstale!"],
       ["Skammens tale", "final", "{player}: Takk for utmerkelsen!"],
       ["Vannpause", "round", "Vannpause for hele gjengen!"],
-    ].map(([name, event, text]) => ({
-      id: randomUUID(),
-      name,
-      event,
-      text,
-      drink: name === "Feil svar" || event === "all",
-      enabled: true,
-      display: "both",
-    })),
+    ]
+      .map(([name, event, text]) => ({
+        id: randomUUID(),
+        name,
+        event,
+        text,
+        drink: name === "Feil svar" || event === "all",
+        enabled: true,
+        display: "both",
+      }))
+      .concat(maxMission()),
     presets: [
       ["Standard", 5, 15],
       ["Hyttetur", 7, 20],

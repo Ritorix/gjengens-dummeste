@@ -15,7 +15,7 @@ import { resolve } from "node:path";
 import QRCode from "qrcode";
 import { parse } from "csv-parse/sync";
 import { stringify } from "csv-stringify/sync";
-import { seed, hanoiQuestion, upgradeChoices } from "./seed.js";
+import { seed, hanoiQuestion, upgradeChoices, maxMission } from "./seed.js";
 import { catalog, schedule, stageError, isTask } from "./setup.js";
 import {
   check,
@@ -38,6 +38,10 @@ import {
   advanceTimedPhase,
   canRepeat,
   screenPrompts,
+  confirmMission,
+  personalMissions,
+  waitingForMissions,
+  overrideMissions,
   beginQuestion,
   hideGrid,
 } from "./game.js";
@@ -57,6 +61,15 @@ const load = (key) =>
     db.prepare("SELECT value FROM store WHERE key=?").get(key)?.value || "null",
   );
 let content = load("content") || { ...seed(), version: 1 };
+if (!load("migration:maxMission")) {
+  const mission = maxMission();
+  if (!content.rules.some((r) => r.text === mission.text)) {
+    content.rules.push(mission);
+    content.version++;
+    save("content", content);
+  }
+  save("migration:maxMission", true);
+}
 if (!load("migration:hanoi")) {
   if (!content.questions.some((q) => q.type === "hanoi")) {
     content.questions.push(hanoiQuestion());
@@ -453,6 +466,8 @@ function view(g, key) {
     podium: g.phase === "podium" ? g.podium[g.place] : undefined,
     double: g.double,
     canRepeat: q && canRepeat(g),
+    waiting: host && waitingForMissions(g),
+    missions: personalMissions(g, me),
     correct: show ? g.correct : [],
     finishes:
       q?.type === "hanoi" || (q?.type === "grid" && show)
@@ -616,6 +631,9 @@ function action(s, a) {
       key,
       name: (p?.name || a.name).slice(0, 20),
     });
+  } else if (["receiveMission", "completeMission"].includes(a.type)) {
+    check(p);
+    confirmMission(g, p, a.id, a.type);
   } else if (a.type === "chooseFinal") {
     check(p);
     chooseFinal(g, p, a.turn, a.choice, receivedAt);
@@ -699,6 +717,9 @@ function action(s, a) {
         check(!g.sharing?.deadline, "Avslutt utdelingen først.");
         next(g);
         break;
+      case "overrideMissions":
+        overrideMissions(g);
+        break;
       case "skipQuestion":
       case "repeat": {
         check(["question", "reveal"].includes(g.phase));
@@ -708,6 +729,8 @@ function action(s, a) {
         break;
       }
       case "reset":
+        if (g.phase === "done")
+          check(!waitingForMissions(g), "Venter på at alle er klare.");
         return commit({
           setup: g.setup,
           lastGame: g.lastGame,

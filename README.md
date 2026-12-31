@@ -99,6 +99,12 @@ Førsteplassen gir like mange poeng som det er spillere igjen i konkurransen, me
 
 TV-en samler like straffer på én linje. På mobilen ser du din egen straff.
 
+Velger du **Vis på → Mobil** i admin, blir straffen et hemmelig oppdrag. Bekreft mottak før neste spørsmål. Åpne **Mine oppdrag** på mobilen for å lese oppdraget igjen og bekrefte gjennomføring før runden avsluttes. Det deles ikke ut nye oppdrag på de to siste spørsmålene i hver runde, inkludert finalen, eller i omspill.
+
+Hvert hemmelig oppdrag kan bare deles ut én gang i hele spillet, inkludert finalen. Ved en felles hendelse får én tilfeldig spiller oppdraget. Først når dere starter et nytt spill, blir oppdraget tilgjengelig igjen.
+
+Oppdrag som utløses av selve runderesultatet eller sluttresultatet, bekreftes på resultatsiden før spillet går videre. TV-en viser bare en ventemelding. Verten kan bruke **Vertskontroller → Overstyr venting** hvis noen ikke får bekreftet.
+
 Under **Straffer** i spillbyggeren kan du velge to typer utdeling:
 
 - Hvis alle svarer helt riktig på et quizspørsmål, kan hver spiller dele ut én slurk.

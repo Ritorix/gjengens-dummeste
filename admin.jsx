@@ -374,6 +374,15 @@ function Editor({ tab, data, initial, close, save }) {
                   phone: "Mobil",
                   both: "Begge",
                 })}
+                {x.display === "phone" && (
+                  <small>
+                    Hemmelig oppdrag: Én spiller per spill. Spilleren bekrefter
+                    mottak og gjennomføring.
+                    {["wrong", "timeout", "all"].includes(x.event)
+                      ? " Ingen nye oppdrag på rundens to siste spørsmål eller i omspill."
+                      : " Bekreft begge deler før spillet går videre."}
+                  </small>
+                )}
                 <p>{x.text.replaceAll("{player}", "Emil")}</p>
               </>
             )}
