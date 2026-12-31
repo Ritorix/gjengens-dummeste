@@ -9,6 +9,7 @@ import {
   Users,
   Copy,
   Maximize,
+  Minimize,
   Pause,
   Play,
   Volume2,
@@ -24,7 +25,9 @@ import "@fontsource/dm-sans/400.css";
 import "@fontsource/dm-sans/700.css";
 import "./style.css";
 import Admin from "./admin.jsx";
-import { Hanoi, HanoiSolution, HanoiPractice } from "./Hanoi.jsx";
+import Sharing from "./Sharing.jsx";
+import Results from "./Results.jsx";
+import { Hanoi, HanoiSolution, HanoiPractice, HanoiExample } from "./Hanoi.jsx";
 import { SetupFields, TimeEstimate, EstimatePlayers } from "./SetupFields.jsx";
 import { estimate } from "./setup.js";
 
@@ -157,7 +160,7 @@ function Home({ online }) {
                 disabled={!online || busy || !ready}
                 onClick={create}
               >
-                <Tv /> Opprett spill på TV
+                <Tv /> Opprett spill
               </button>
             </>
           )}
@@ -238,12 +241,14 @@ function Home({ online }) {
               navn.
             </p>
             <p>
-              2. Svar riktig for å slippe unna. De beste i hver runde er trygge,
-              men kan fortsatt svare for moro skyld. Ved lik poengsum blir det
-              omspill.
+              2. Alle spiller alle rundene. De tre beste plasseringene
+              sammenlagt gir 3, 2 og 1 bonuspoeng i finalen. Ved lik poengsum
+              får dere samme bonus.
             </p>
             <p>
-              3. De to siste møtes i finalen. Taperen blir Gjengens Dummeste!
+              3. Alle er med i finalen. De tre siste oppgavene gir doble poeng.
+              Ved delt førsteplass blir det omspill. Hvem blir Gjengens
+              Smarteste, og hvem blir Gjengens Dummeste?
             </p>
             <p>
               Spilloppsettet bestemmer hvilke oppgaver og straffer som er med.
@@ -361,9 +366,6 @@ function SettingsPanel({ act, g }) {
           spillere.
         </small>
       )}
-      {g.players.length === 2 && (
-        <small>Med to spillere starter dere rett i finalen.</small>
-      )}
       <button
         disabled={
           !!pending ||
@@ -391,15 +393,21 @@ function Roster({ g, act }) {
           </b>
           {!p.online ? (
             <WifiOff />
-          ) : p.safe ? (
-            "Trygg"
+          ) : g.phase === "instructions" ? (
+            p.ready ? (
+              "Klar"
+            ) : g.tie && !g.tie.includes(p.id) ? (
+              "–"
+            ) : (
+              "Leser"
+            )
           ) : g.phase === "question" ? (
             p.answered ? (
               <Check />
             ) : (
               "…"
             )
-          ) : g.phase !== "lobby" ? (
+          ) : p.score != null ? (
             p.score + " p"
           ) : null}
           {g.host && (
@@ -414,7 +422,7 @@ function Roster({ g, act }) {
               >
                 <Settings />
               </button>
-              {["lobby", "done"].includes(g.phase) && (
+              {g.phase === "lobby" && (
                 <button
                   className="plain"
                   title="Fjern"
@@ -459,7 +467,8 @@ function Tiles({ pattern = "", change, mine }) {
       {Array.from({ length: 16 }, (_, i) => {
         const n = i + 1,
           on = tiles.includes(n);
-        const mismatch = mine && mine.split(",").map(Number).includes(n) !== on;
+        const mismatch =
+          mine != null && mine.split(",").map(Number).includes(n) !== on;
         return (
           <button
             key={n}
@@ -480,6 +489,90 @@ function Tiles({ pattern = "", change, mine }) {
         );
       })}
     </div>
+  );
+}
+function TaskExample({ hanoi }) {
+  const [step, setStep] = useState(0);
+  const patterns = ["2,7,9", "2,7,9", "", "2", "2,7", "2,7,9"];
+  const steps = hanoi ? 4 : patterns.length;
+  useEffect(() => {
+    const timer = setInterval(() => setStep((i) => (i + 1) % steps), 1300);
+    return () => clearInterval(timer);
+  }, [steps]);
+  return (
+    <div className="stack center task-example">
+      <small>Eksempel</small>
+      {hanoi ? (
+        <HanoiExample step={step} />
+      ) : (
+        <>
+          <Tiles pattern={patterns[step]} />
+          <b>
+            {step < 2
+              ? "Husk rutene"
+              : step === 5
+                ? "Lås mønster"
+                : "Trykk på de samme rutene"}
+          </b>
+        </>
+      )}
+    </div>
+  );
+}
+function Instructions({ g, act, online }) {
+  const hanoi = g.q.type === "hanoi";
+  const players = g.players.filter((p) => !g.tie || g.tie.includes(p.id));
+  const me = players.find((p) => p.id === g.me);
+  return (
+    <>
+      <h2>{hanoi ? "Hanois tårn" : "Mønster"}</h2>
+      {hanoi ? (
+        <p>
+          Flytt hele tårnet fra A til C. Bruk B som mellomstasjon. Trykk først
+          på stolpen du flytter fra, så på stolpen du flytter til. Du kan bare
+          flytte den øverste skiven. Legg aldri en større skive oppå en mindre.{" "}
+          <b>Den raskeste får flest poeng.</b>
+        </p>
+      ) : (
+        <p>
+          Husk hvilke {g.q.tiles} ruter som lyser på mobilen. Når mønsteret
+          forsvinner, trykker du på de samme rutene i valgfri rekkefølge. Trykk
+          igjen for å angre et valg. Avslutt med <b>«Lås mønster»</b>. Raskeste
+          riktige løsning gir flest poeng.
+        </p>
+      )}
+      <TaskExample hanoi={hanoi} />
+      {me &&
+        (me.ready ? (
+          <b className="good">Du er klar! Venter på de andre …</b>
+        ) : (
+          <button
+            disabled={!online}
+            onClick={() => act("ready", { turn: g.turn })}
+          >
+            Jeg har forstått – jeg er klar!
+          </button>
+        ))}
+      <small role="status">
+        {players.filter((p) => p.ready).length} av {players.length} er klare
+      </small>
+    </>
+  );
+}
+function Countdown({ g, offset }) {
+  const [now, tick] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 50);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.ceil((g.deadline - now - offset - 500) / 1000);
+  return (
+    <>
+      <h2>Se på mobilen!</h2>
+      <h1 className="good" role="status">
+        {g.paused != null ? "Pause" : seconds > 0 ? seconds : "START!"}
+      </h1>
+    </>
   );
 }
 function GridTask({ g, submit }) {
@@ -506,9 +599,7 @@ function GridTask({ g, submit }) {
     );
   return (
     <>
-      <b>
-        Trykk på de samme rutene · {count}/{g.q.tiles}
-      </b>
+      <b>Trykk på de samme rutene · {count} valgt</b>
       <Tiles
         pattern={draft}
         change={(v) => {
@@ -517,7 +608,6 @@ function GridTask({ g, submit }) {
         }}
       />
       <button
-        disabled={count !== g.q.tiles}
         onClick={() => {
           submit(draft);
           localStorage.removeItem(key);
@@ -528,10 +618,10 @@ function GridTask({ g, submit }) {
     </>
   );
 }
-function HanoiRanking({ g }) {
+function TaskRanking({ g }) {
   if (!g.finishes?.length) return null;
   return (
-    <div className="ranking" aria-label="Resultater for Hanois tårn">
+    <div className="ranking" aria-label="Resultater for oppgaven">
       {g.finishes.map((f) => {
         const p = g.players.find((x) => x.id === f.id);
         return (
@@ -550,13 +640,14 @@ function HanoiRanking({ g }) {
 }
 function Answer({ g, offset, online }) {
   const [now, tick] = useState(Date.now());
-  const [value, set] = useState("");
-  const [order, reorder] = useState(g.q.options);
   const [pending, save] = useState(() =>
     localStorage.getItem("answer:" + g.turn),
   );
   const [error, fail] = useState("");
   const q = g.q;
+  const respondents = g.tie
+    ? g.players.filter((p) => g.tie.includes(p.id))
+    : g.players;
   const remaining = g.paused ?? Math.max(0, g.deadline - now - offset);
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 100);
@@ -568,7 +659,7 @@ function Answer({ g, offset, online }) {
       localStorage.removeItem(key);
       return;
     }
-    if (!pending || !online || g.paused != null) return;
+    if (pending == null || !online || g.paused != null) return;
     let stopped = false,
       timer;
     async function retry() {
@@ -610,14 +701,16 @@ function Answer({ g, offset, online }) {
       </strong>
       <Question q={q} />
       {q.type === "hanoi" && <small>Raskeste løsning gir flest poeng.</small>}
-      {g.mine != null ? (
+      {g.me && g.tie && !g.tie.includes(g.me) ? (
+        <b>Følg omspillet på storskjermen.</b>
+      ) : g.mine != null ? (
         <h3 className="good">
           <Check />{" "}
           {q.type === "hanoi"
             ? `Løst på ${g.mine.length / 2} trekk!`
             : "Svar registrert!"}
         </h3>
-      ) : pending ? (
+      ) : pending != null ? (
         <p>Sender svar …</p>
       ) : q.type === "hanoi" && remaining > 0 && g.paused == null ? (
         <Hanoi
@@ -629,7 +722,10 @@ function Answer({ g, offset, online }) {
       ) : q.type === "grid" && remaining > 0 && g.paused == null ? (
         <GridTask g={g} submit={submit} />
       ) : g.me && remaining > 0 && g.paused == null ? (
-        q.type === "choice" ? (
+        <>
+          {q.type === "closest" && (
+            <small>Velg tallet du tror er nærmest fasiten.</small>
+          )}
           <div className="choices">
             {q.options.map((x, i) => (
               <button key={x} onClick={() => submit(x)}>
@@ -638,51 +734,9 @@ function Answer({ g, offset, online }) {
               </button>
             ))}
           </div>
-        ) : q.type === "order" ? (
-          <div className="stack">
-            {order.map((x, i) => (
-              <button
-                className="secondary"
-                key={x}
-                disabled={!i}
-                onClick={() => {
-                  const list = [...order];
-                  list.splice(i, 1);
-                  list.splice(i - 1, 0, x);
-                  reorder(list);
-                }}
-              >
-                {i + 1}. {x} ↑
-              </button>
-            ))}
-            <button onClick={() => submit(JSON.stringify(order))}>
-              Send rekkefølge
-            </button>
-          </div>
-        ) : (
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              submit(value);
-            }}
-          >
-            <input
-              placeholder={
-                q.type === "closest" ? "Nærmest vinner" : "Ditt svar"
-              }
-              inputMode={q.type === "text" ? "text" : "decimal"}
-              value={value}
-              onChange={(e) => set(e.target.value)}
-              required
-            />
-            <button>Send svar</button>
-          </form>
-        )
+        </>
       ) : null}
-      {q.type === "hanoi" && (!g.me || g.mine != null) && (
-        <HanoiRanking g={g} />
-      )}
+      {q.type === "hanoi" && (!g.me || g.mine != null) && <TaskRanking g={g} />}
       {!g.me && q.options.length > 0 && (
         <div className="choices">
           {q.options.map((x) => (
@@ -694,8 +748,8 @@ function Answer({ g, offset, online }) {
       )}
       {error && <p>{error}</p>}
       <small>
-        {g.players.filter((p) => p.answered).length} av {g.players.length} har
-        svart
+        {respondents.filter((p) => p.answered).length} av {respondents.length}{" "}
+        har svart
       </small>
     </>
   );
@@ -706,6 +760,86 @@ function Question({ q }) {
       <h2 className="question">{q.text}</h2>
       {q.image && <img className="photo" src={q.image} />}
     </>
+  );
+}
+function Missions({ missions, act, online }) {
+  const required = missions.some((m) => !m.received || m.due);
+  const list = (
+    <div className="stack">
+      {missions.map((m) => (
+        <div className="panel stack" key={m.id}>
+          <b>🤫 Hemmelig oppdrag</b>
+          <p>{m.text}</p>
+          <small>
+            {m.due
+              ? "Gjennomfør oppdraget før spillet går videre."
+              : m.received
+                ? "Mottatt · Gjennomfør før runden er slutt."
+                : "Bekreft mottak nå. Du kan gjennomføre senere i runden."}
+          </small>
+          <button
+            disabled={!online}
+            onClick={() =>
+              act(m.received ? "completeMission" : "receiveMission", {
+                id: m.id,
+              })
+            }
+          >
+            {m.received
+              ? "Jeg har gjennomført oppdraget"
+              : "Jeg har mottatt oppdraget"}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+  if (required) return list;
+  return (
+    <details>
+      <summary>🤫 Mine oppdrag ({missions.length}) · Ikke fullført</summary>
+      {list}
+    </details>
+  );
+}
+
+function FullscreenButton() {
+  const root = document.documentElement;
+  const webkit = document.fullscreenEnabled === undefined;
+  const enabled = webkit
+    ? document.webkitFullscreenEnabled
+    : document.fullscreenEnabled;
+  const enter = webkit ? root.webkitRequestFullscreen : root.requestFullscreen;
+  const exit = webkit ? document.webkitExitFullscreen : document.exitFullscreen;
+  const isActive = () =>
+    !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const [active, setActive] = useState(isActive);
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    const change = webkit ? "webkitfullscreenchange" : "fullscreenchange";
+    const error = webkit ? "webkitfullscreenerror" : "fullscreenerror";
+    const sync = () => setActive(isActive());
+    const onError = () => setBlocked(true);
+    document.addEventListener(change, sync);
+    document.addEventListener(error, onError);
+    return () => {
+      document.removeEventListener(change, sync);
+      document.removeEventListener(error, onError);
+    };
+  }, [webkit]);
+  if (!enabled || !enter || !exit || (blocked && !active)) return null;
+  async function toggle() {
+    try {
+      if (isActive()) await exit.call(document);
+      else await enter.call(root);
+    } catch {
+      setBlocked(true);
+    }
+  }
+  const label = active ? "Avslutt fullskjerm" : "Vis i fullskjerm";
+  return (
+    <button className="plain" aria-label={label} title={label} onClick={toggle}>
+      {active ? <Minimize /> : <Maximize />}
+    </button>
   );
 }
 function Game({ g, act, offset, online }) {
@@ -745,12 +879,7 @@ function Game({ g, act, offset, online }) {
           >
             {sound ? <Volume2 /> : <VolumeX />}
           </button>
-          <button
-            className="plain"
-            onClick={() => document.documentElement.requestFullscreen?.()}
-          >
-            <Maximize />
-          </button>
+          <FullscreenButton />
         </div>
       </nav>
       {!playing ? (
@@ -777,12 +906,19 @@ function Game({ g, act, offset, online }) {
               )
             ) : (
               <>
-                <div className="eyebrow">
-                  {g.final ? "Finale" : `Runde ${g.round}`} ·{" "}
-                  {g.tie ? "Omspill" : `Spørsmål ${g.number}`} · {g.q.category}
-                </div>
-                {me?.safe && !done && (
-                  <b>Du er trygg! Spill videre for moro skyld.</b>
+                {[
+                  "instructions",
+                  "countdown",
+                  "question",
+                  "preview",
+                  "reveal",
+                ].includes(g.phase) && (
+                  <div className="eyebrow">
+                    {g.final ? "Finale" : `Runde ${g.round}`} ·{" "}
+                    {g.tie ? "Omspill" : `Spørsmål ${g.number}`} ·{" "}
+                    {g.q.category}
+                    {g.double && <b className="good"> · Doble poeng!</b>}
+                  </div>
                 )}
                 {g.tie && (
                   <b>
@@ -793,89 +929,95 @@ function Game({ g, act, offset, online }) {
                       .join(", ")}
                   </b>
                 )}
-                {["question", "preview"].includes(g.phase) ? (
+                {g.missions?.length > 0 && (
+                  <Missions missions={g.missions} act={act} online={online} />
+                )}
+                {g.phase === "instructions" ? (
+                  <Instructions key={g.turn} {...{ g, act, online }} />
+                ) : g.phase === "countdown" ? (
+                  <Countdown {...{ g, offset }} />
+                ) : ["question", "preview"].includes(g.phase) ? (
                   <Answer key={g.turn} {...{ g, offset, online }} />
                 ) : g.phase === "reveal" ? (
                   <>
+                    {g.sharing && (
+                      <Sharing key={g.turn} {...{ g, act, offset, online }} />
+                    )}
                     {g.q.type === "grid" ? (
                       <>
                         <h2>Fasit</h2>
                         <Tiles pattern={g.q.answer} mine={g.mine} />
-                        <details>
-                          <summary className="source">Kilde</summary>
-                          <small>
-                            Serverens lagrede mønster · {g.turn.slice(0, 8)}
-                          </small>
-                        </details>
+                        <TaskRanking g={g} />
                       </>
                     ) : (
                       <>
                         <Question q={g.q} />
                         {g.q.type === "hanoi" ? (
                           <>
-                            <HanoiRanking g={g} />
+                            <TaskRanking g={g} />
                             <HanoiSolution key={g.turn} q={g.q} mine={g.mine} />
                           </>
                         ) : (
-                          <h2 className="good">{g.q.answer}</h2>
+                          <h2 className="good">
+                            {g.q.type === "closest" && "Fasit: "}
+                            {g.q.answer}
+                          </h2>
                         )}
                         {g.q.explanation && <p>{g.q.explanation}</p>}
-                        <a
-                          className="source"
-                          href={g.q.source}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <BookOpen /> Kilde
-                        </a>
+                        {g.q.source && (
+                          <a
+                            className="source"
+                            href={g.q.source}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <BookOpen /> Kilde
+                          </a>
+                        )}
                       </>
                     )}
-                    {me && (
+                    {me && (!g.tie || g.tie.includes(me.id)) && (
                       <h3>
                         {g.correct.includes(me.id)
-                          ? "Riktig!"
-                          : g.mine
+                          ? g.q.type === "closest" && g.mine !== g.q.answer
+                            ? `Du var nærmest med ${g.mine}!`
+                            : "Riktig!"
+                          : g.mine != null
                             ? "Feil svar"
                             : "Ingen svar registrert"}
                       </h3>
                     )}
                     <p>
-                      {g.correct.length} av {g.players.length} svarte riktig
+                      {g.q.type === "closest"
+                        ? `Poeng for nærmeste svar: ${
+                            g.players
+                              .filter(
+                                (p) =>
+                                  (!g.tie || g.tie.includes(p.id)) &&
+                                  g.correct.includes(p.id),
+                              )
+                              .map((p) => p.name)
+                              .join(", ") || "Ingen"
+                          }`
+                        : `${g.correct.length} av ${g.tie?.length ?? g.players.length} svarte riktig`}
                     </p>
                   </>
                 ) : (
                   <>
-                    <div className="confetti" aria-hidden>
-                      {Array.from({ length: 44 }, (_, i) => (
-                        <i
-                          key={i}
-                          style={{
-                            left: `${(i * 37) % 100}%`,
-                            animationDelay: `${(i % 11) * 0.12}s`,
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <img className="mascot" src="/brain.svg" />
-                    <h2>
-                      {g.solo
-                        ? done
-                          ? "Spill fullført!"
-                          : "Runde fullført!"
-                        : done
-                          ? "Gjengens Dummeste"
-                          : "Disse slipper unna!"}
-                    </h2>
-                    <h1 className="good">
-                      {g.solo
-                        ? `${g.players[0]?.score ?? 0} poeng`
-                        : done
-                          ? g.loser
-                          : g.players
-                              .filter((p) => g.winners.includes(p.id))
-                              .map((p) => p.name)
-                              .join(", ")}
-                    </h1>
+                    {done && (
+                      <div className="confetti" aria-hidden>
+                        {Array.from({ length: 44 }, (_, i) => (
+                          <i
+                            key={i}
+                            style={{
+                              left: `${(i * 37) % 100}%`,
+                              animationDelay: `${(i % 11) * 0.12}s`,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    <Results key={g.turn} {...{ g, act, offset, online }} />
                   </>
                 )}
                 {g.prompts?.map((r, i) => (
@@ -890,11 +1032,11 @@ function Game({ g, act, offset, online }) {
             {g.host &&
               (lobby ? (
                 <SettingsPanel {...{ act, g }} />
-              ) : done ? (
+              ) : done && !g.sharing?.deadline && !g.waiting ? (
                 <button onClick={() => act("reset")}>Spill igjen</button>
               ) : (
                 <>
-                  {["preview", "question"].includes(g.phase) ? (
+                  {["countdown", "preview", "question"].includes(g.phase) ? (
                     <div className="row">
                       <button
                         className="secondary"
@@ -907,31 +1049,61 @@ function Game({ g, act, offset, online }) {
                         <button onClick={() => act("reveal")}>Vis svar</button>
                       )}
                     </div>
+                  ) : g.phase === "instructions" ? (
+                    <small>Nedtellingen starter når alle er klare.</small>
+                  ) : ["prepare", "podium"].includes(g.phase) ? null : g.sharing
+                      ?.deadline ? (
+                    <button onClick={() => act("finishSharing")}>
+                      Avslutt utdeling
+                    </button>
+                  ) : g.waiting ? (
+                    <button disabled>
+                      {done ? "Spill igjen" : "Fortsett"}
+                    </button>
                   ) : (
                     <button onClick={() => act("next")}>
                       Fortsett <ChevronRight />
                     </button>
                   )}
+                  {g.waiting && (
+                    <b role="status">Venter på at alle er klare …</b>
+                  )}
                   <details>
                     <summary>Vertskontroller</summary>
                     <div className="stack">
+                      {g.waiting && (
+                        <button
+                          className="secondary"
+                          onClick={() =>
+                            confirm(
+                              "Gå videre uten de manglende bekreftelsene?",
+                            ) && act("overrideMissions")
+                          }
+                        >
+                          Overstyr venting
+                        </button>
+                      )}
                       {["question", "reveal"].includes(g.phase) && (
                         <>
-                          <button onClick={() => act("repeat")}>
-                            Gjenta spørsmål
-                          </button>
+                          {g.canRepeat && (
+                            <button onClick={() => act("repeat")}>
+                              Gjenta spørsmål
+                            </button>
+                          )}
                           <button onClick={() => act("skipQuestion")}>
                             Bytt spørsmål
                           </button>
                         </>
                       )}
-                      <button
-                        onClick={() =>
-                          confirm("Avslutte spillet?") && act("reset")
-                        }
-                      >
-                        Tilbake til lobby
-                      </button>
+                      {!done && (
+                        <button
+                          onClick={() =>
+                            confirm("Avslutte spillet?") && act("reset")
+                          }
+                        >
+                          Tilbake til lobby
+                        </button>
+                      )}
                     </div>
                   </details>
                 </>
@@ -942,8 +1114,8 @@ function Game({ g, act, offset, online }) {
             {me && (
               <>
                 <b>
-                  {me.avatar} {me.name} · {me.total || 0} riktige
-                  {!lobby && ` · ${me.score} p i runden`}
+                  {me.avatar} {me.name}
+                  {me.score != null && ` · ${me.total} riktige · ${me.score} p`}
                 </b>
               </>
             )}

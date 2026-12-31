@@ -51,7 +51,9 @@ export default function GameBuilder({ initial, data, events, save, close }) {
   const { choices } = schedule(items, draft);
   const error = stageError(stages, choices);
   const time = estimate(items, draft, players);
-  const usage = questionUsage(draft, players, choices);
+  const repeats = [...questionUsage(draft, choices)].filter(
+    ([, stats]) => stats.count > stats.available,
+  );
   const patch = (changes) => set({ ...draft, ...changes });
   const update = (fn) => {
     const next = stages.map((row) => [...row]);
@@ -143,6 +145,8 @@ export default function GameBuilder({ initial, data, events, save, close }) {
       random: true,
       avoidPrevious: draft.avoidPrevious !== false,
       practical: true,
+      shareAllCorrect: draft.shareAllCorrect ?? !draft.social,
+      shareTask: draft.shareTask ?? !draft.social,
       stages,
       ruleIds: selected.map((r) => r.id),
       count: size(stages[0]),
@@ -206,7 +210,7 @@ export default function GameBuilder({ initial, data, events, save, close }) {
           </label>
         </div>
         <small>
-          Ved tilfeldig trekking prioriteres spørsmål som ikke ble vist i
+          Valget gjelder også når tilfeldig trekking er slått av. Spillet husker
           forrige fullførte spill på denne skjermen. Håndplukkede spørsmål
           beholder plassen sin.
         </small>
@@ -263,8 +267,8 @@ export default function GameBuilder({ initial, data, events, save, close }) {
           <div className="stack stages">
             <small>
               Trykk + eller dra innhold inn i en runde. Tom svartid bruker
-              oppgavens egen tid eller spillets standard. Rundene gjentas til to
-              spillere er igjen.
+              oppgavens egen tid eller spillets standard. Alle spiller hver
+              runde én gang og deltar i finalen.
             </small>
             {stages.map((blocks, i) => (
               <React.Fragment key={i}>
@@ -336,7 +340,6 @@ export default function GameBuilder({ initial, data, events, save, close }) {
                     const fixed =
                       b.slot.startsWith("q:") || b.slot.startsWith("id:");
                     const draw = b.slot === "quiz" || b.slot.startsWith("cat:");
-                    const stats = usage.get(b.slot);
                     return (
                       <div
                         className="build-block"
@@ -384,21 +387,10 @@ export default function GameBuilder({ initial, data, events, save, close }) {
                               Tilfeldig trekking
                             </label>
                             <small>
-                              {stats?.count ?? 0} av {choice?.items.length ?? 0}{" "}
-                              {b.slot === "quiz"
-                                ? "spørsmål totalt"
-                                : "i kategorien"}{" "}
-                              med {players}{" "}
-                              {players === 1 ? "spiller" : "spillere"}
+                              {b.count} av {choice?.items.length ?? 0} spørsmål
+                              valgt
                             </small>
                           </div>
-                        )}
-                        {stats && stats.count > stats.available && (
-                          <small className="repeat-warning" role="status">
-                            {fixed
-                              ? "Dette spørsmålet kommer flere ganger."
-                              : `${stats.count} spørsmål valgt, men bare ${stats.available} tilgjengelig. Enkelte spørsmål vil gjentas.`}
-                          </small>
                         )}
                         <div className="block-tools">
                           {!fixed && (
@@ -474,10 +466,49 @@ export default function GameBuilder({ initial, data, events, save, close }) {
                 </section>
               </React.Fragment>
             ))}
+            {repeats.length > 0 && (
+              <section className="repeat-summary" role="status">
+                <b>
+                  Hele spillet med {players}{" "}
+                  {players === 1 ? "spiller" : "spillere"}
+                </b>
+                <p>
+                  Du har valgt flere spørsmål enn utvalget inneholder. I finalen
+                  hentes ubrukte spørsmål fra andre kategorier før noe gjentas.
+                </p>
+                {repeats.map(([slot, stats]) => (
+                  <small className="repeat-warning" key={slot}>
+                    {slot.startsWith("q:")
+                      ? `«${stats.name}» er med ${stats.count} ganger.`
+                      : `${slot === "quiz" ? "Alle kategorier" : stats.name}: ${stats.count} spørsmål totalt, ${stats.available} tilgjengelig.`}
+                  </small>
+                ))}
+              </section>
+            )}
           </div>
         </div>
         {section === "rules" && (
           <>
+            <section className="stage-card stack">
+              <h3>Utdeling av slurker</h3>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={draft.shareAllCorrect ?? !draft.social}
+                  onChange={(e) => patch({ shareAllCorrect: e.target.checked })}
+                />{" "}
+                Alle svarer riktig på quiz: Alle deler ut én slurk hver
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={draft.shareTask ?? !draft.social}
+                  onChange={(e) => patch({ shareTask: e.target.checked })}
+                />{" "}
+                Praktisk oppgave: Den raskeste med riktig løsning deler ut tre
+                slurker
+              </label>
+            </section>
             <p>
               Velg straffer per hendelse. Spillet trekker blant de valgte. Ingen
               kryss betyr ingen straff.

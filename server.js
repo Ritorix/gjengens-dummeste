@@ -15,12 +15,14 @@ import { resolve } from "node:path";
 import QRCode from "qrcode";
 import { parse } from "csv-parse/sync";
 import { stringify } from "csv-stringify/sync";
-import { seed, hanoiQuestion } from "./seed.js";
-import { catalog, schedule, stageError } from "./setup.js";
+import { seed, hanoiQuestion, upgradeChoices, maxMission } from "./seed.js";
+import { catalog, schedule, stageError, isTask } from "./setup.js";
 import {
   check,
+  ValidationError,
   validate,
   validateSetup,
+  shuffle,
   answered,
   playing,
   start,
@@ -29,6 +31,18 @@ import {
   submit,
   undoReveal,
   ask,
+  confirmTask,
+  share,
+  sharingView,
+  chooseFinal,
+  advanceTimedPhase,
+  canRepeat,
+  screenPrompts,
+  confirmMission,
+  personalMissions,
+  waitingForMissions,
+  overrideMissions,
+  beginQuestion,
   hideGrid,
 } from "./game.js";
 
@@ -47,6 +61,15 @@ const load = (key) =>
     db.prepare("SELECT value FROM store WHERE key=?").get(key)?.value || "null",
   );
 let content = load("content") || { ...seed(), version: 1 };
+if (!load("migration:maxMission")) {
+  const mission = maxMission();
+  if (!content.rules.some((r) => r.text === mission.text)) {
+    content.rules.push(mission);
+    content.version++;
+    save("content", content);
+  }
+  save("migration:maxMission", true);
+}
 if (!load("migration:hanoi")) {
   if (!content.questions.some((q) => q.type === "hanoi")) {
     content.questions.push(hanoiQuestion());
@@ -57,17 +80,29 @@ if (!load("migration:hanoi")) {
 }
 function upgradeRules(rules) {
   for (const rule of rules || []) {
-    if (rule.text === "{player}: Ta en liten slurk eller stå over.")
-      rule.text =
-        "{player}: Ta en slurk av valgfri drikke eller fortell en vits.";
+    if (rule.event === "escape" && rule.name === "Frikjent")
+      rule.name = "Rundevinner";
+    if (
+      rule.text === "{player}: Ta en liten slurk eller stå over." ||
+      rule.text ===
+        "{player}: Ta en slurk av valgfri drikke eller fortell en vits."
+    )
+      rule.text = "{player}: Ta en slurk!";
+    if (rule.text === "Ingen traff! Fellesskål med valgfri drikke.")
+      rule.text = "Ingen traff! Alle tar en slurk!";
   }
 }
 upgradeRules(content.rules);
+if (content.questions.map(upgradeChoices).some(Boolean)) content.version++;
 save("content", content);
 let admins = load("admins") || {};
 function account(name, password) {
   check(
-    /^[\w.-]{1,40}$/.test(name) && password?.length >= 10,
+    typeof name === "string" &&
+      name !== "__proto__" &&
+      /^[\w.-]{1,40}$/.test(name) &&
+      typeof password === "string" &&
+      password.length >= 10,
     "Bruk et kort brukernavn og minst 10 tegn i passordet.",
   );
   const salt = randomUUID();
@@ -82,6 +117,22 @@ const app = Fastify({ bodyLimit: 8 * 1024 * 1024 });
 const origin = process.env.PUBLIC_URL
   ? new URL(process.env.PUBLIC_URL).origin
   : null;
+const secure = origin?.startsWith("https:");
+const policy = [
+  "default-src 'self'",
+  "base-uri 'none'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  `connect-src 'self'${origin ? " " + origin.replace(/^http/, "ws") : ""}`,
+].join("; ");
+const publicError = (err) =>
+  err instanceof ValidationError
+    ? err.message
+    : "Kunne ikke fullføre forespørselen.";
 const cookie = (req, name) =>
   req.headers.cookie
     ?.split("; ")
@@ -96,7 +147,7 @@ const device = (req) => {
 const setCookie = (reply, name, value, age) =>
   reply.header(
     "Set-Cookie",
-    `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${origin?.startsWith("https:") ? "; Secure" : ""}`,
+    `${name}=${value}; Path=/; HttpOnly; SameSite=${name === "admin" ? "Strict" : "Lax"}; Max-Age=${age}${secure ? "; Secure" : ""}`,
   );
 const sessions = new Map(),
   attempts = new Map();
@@ -111,8 +162,12 @@ const sameOrigin = (req) =>
   req.headers.origin === (origin || `http://${req.headers.host}`);
 app.addHook("onRequest", async (req, reply) => {
   reply
+    .header("Content-Security-Policy", policy)
+    .header("Referrer-Policy", "no-referrer")
+    .header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     .header("X-Content-Type-Options", "nosniff")
     .header("X-Frame-Options", "DENY");
+  if (secure) reply.header("Strict-Transport-Security", "max-age=31536000");
   if (req.url.startsWith("/api/")) reply.header("Cache-Control", "no-store");
   if (req.method === "POST" && !sameOrigin(req))
     return reply.code(403).send({ error: "Sjekk PUBLIC_URL." });
@@ -120,7 +175,9 @@ app.addHook("onRequest", async (req, reply) => {
     return reply.code(401).send({ error: "Logg inn på nytt." });
 });
 app.setErrorHandler((err, req, reply) =>
-  reply.code(err.statusCode || 400).send({ error: err.message }),
+  reply
+    .code(err.statusCode || (err instanceof ValidationError ? 400 : 500))
+    .send({ error: publicError(err) }),
 );
 await app.register(serve, { root: resolve("dist") });
 await app.register(serve, {
@@ -142,8 +199,12 @@ app.get("/api/session", async (req, res) => {
     configured: !!Object.keys(admins).length,
   };
 });
-app.post("/api/login", async (req, res) => {
-  const { name, password } = req.body;
+app.post("/api/login", { bodyLimit: 16384 }, async (req, res) => {
+  const { name, password } = req.body ?? {};
+  check(
+    typeof name === "string" && typeof password === "string",
+    "Feil brukernavn eller passord.",
+  );
   const key = device(req);
   const global = (attempts.get("all") || []).filter(
     (t) => t > Date.now() - 60000,
@@ -165,6 +226,7 @@ app.post("/api/login", async (req, res) => {
     "Feil brukernavn eller passord.",
   );
   const token = secret();
+  sessions.delete(cookie(req, "admin"));
   sessions.set(token, { name, hash: entry.hash, until: Date.now() + 43200000 });
   setCookie(res, "admin", token, 43200);
   return { name };
@@ -181,11 +243,14 @@ app.get("/api/admin/content", async () => ({
 }));
 app.post("/api/admin/users", async (req) => {
   const { name, password, remove } = req.body;
+  check(typeof name === "string", "Ugyldig brukernavn.");
   if (remove) {
     check(name !== admin(req));
     delete admins[name];
     save("admins", admins);
   } else account(name, password);
+  for (const [token, session] of sessions)
+    if (session.name === name) sessions.delete(token);
   return Object.keys(admins);
 });
 app.post("/api/admin/content", async (req) => {
@@ -200,7 +265,10 @@ app.post("/api/admin/content", async (req) => {
         list.every((item) => typeof item.id === "string" && item.id) &&
         new Set(list.map((item) => item.id)).size === list.length,
     );
-  questions.forEach(validate);
+  questions.forEach((q) => {
+    upgradeChoices(q);
+    validate(q);
+  });
   presets.forEach(validateSetup);
   const items = catalog(questions);
   for (const preset of presets) {
@@ -222,12 +290,24 @@ app.post("/api/admin/content", async (req) => {
   return updated;
 });
 app.post("/api/admin/image", async (req) => {
+  check(typeof req.body?.image === "string", "Velg en bildefil.");
   const [, ext, data] =
     req.body.image.match(/^data:image\/(jpeg|png|webp);base64,([\w+/=]+)$/) ||
     [];
   check(data, "Bruk PNG, JPEG eller WebP.");
+  const bytes = Buffer.from(data, "base64");
+  const signature = {
+    png: "89504e470d0a1a0a",
+    jpeg: "ffd8ff",
+    webp: "52494646",
+  }[ext];
+  check(
+    bytes.subarray(0, signature.length / 2).toString("hex") === signature &&
+      (ext !== "webp" || bytes.subarray(8, 12).toString("hex") === "57454250"),
+    "Bildeinnholdet passer ikke med filtypen.",
+  );
   const path = `/images/${randomUUID()}.${ext}`;
-  writeFileSync(dir + path, Buffer.from(data, "base64"));
+  writeFileSync(dir + path, bytes, { flag: "wx" });
   return { path };
 });
 const columns = [
@@ -288,6 +368,7 @@ app.post("/api/admin/import", async (req) => {
         };
         q.tiles = +row.tiles || 0;
         q.disks = +row.disks || 0;
+        upgradeChoices(q);
         validate(q);
         const key = q.text.trim().toLowerCase();
         if (seen.has(key)) {
@@ -297,7 +378,9 @@ app.post("/api/admin/import", async (req) => {
         seen.add(key);
         return q;
       } catch (e) {
-        throw Error(`Rad ${i + 2}: ${e.message}`);
+        throw new ValidationError(
+          `Rad ${i + 2}: ${e instanceof ValidationError ? e.message : "Ugyldig format."}`,
+        );
       }
     })
     .filter(Boolean);
@@ -331,22 +414,27 @@ const online = (g, p) =>
   [...io.sockets.sockets.values()].some(
     (s) => s.data.code === g.code && s.data.key === p.key,
   );
-const stats = (g) =>
+const stats = (g, hidden) =>
   g.players.map((p) => ({
     id: p.id,
     name: p.name,
     avatar: p.avatar,
-    safe: p.safe,
-    score: p.score,
-    total: p.total,
+    score: hidden ? undefined : p.score,
+    total: hidden ? undefined : p.total,
+    roundScore: g.phase === "round" ? p.score - p.beforeRound : undefined,
+    bonus: g.phase === "done" ? p.bonus : undefined,
+    qualifying: g.phase === "done" ? p.qualifying : undefined,
     online: online(g, p),
     answered: answered(g, p),
+    ready: g.phase === "instructions" ? g.ready.includes(p.id) : undefined,
   }));
 function view(g, key) {
   const me = player(g, key);
   const host = g.host === key || g.tv === key;
   const q = g.q;
-  const show = !["question", "preview"].includes(g.phase);
+  const hidden = g.final && !g.solo && g.phase !== "done";
+  const choosing = g.phase === "prepare" && me?.id === g.leader;
+  const show = ["reveal", "round", "done"].includes(g.phase);
   return {
     code: g.code,
     rev: g.rev,
@@ -355,39 +443,55 @@ function view(g, key) {
     host,
     tv: g.tv === key,
     requests: host ? g.requests.map(({ id, name }) => ({ id, name })) : [],
-    players: stats(g),
+    players: stats(g, hidden),
     config: g.config,
     setup: g.phase === "lobby" ? g.setup : undefined,
     round: g.round,
     number: g.number,
     tie: g.tie,
     turn: g.turn,
-    deadline: g.deadline,
+    deadline: g.phase === "prepare" && !choosing ? undefined : g.deadline,
     paused: g.paused,
     duration: g.duration,
     final: g.final,
     loser: g.loser,
     solo: g.solo,
-    winners: g.winners,
+    winners: hidden ? undefined : g.winners,
+    decision: choosing && !g.sharing ? true : undefined,
+    choice:
+      g.phase === "done" && g.leader
+        ? { player: g.leader, chaos: !!g.chaos }
+        : undefined,
+    place: g.phase === "podium" ? g.place : undefined,
+    podium: g.phase === "podium" ? g.podium[g.place] : undefined,
+    double: g.double,
+    canRepeat: q && canRepeat(g),
+    waiting: host && waitingForMissions(g),
+    missions: personalMissions(g, me),
     correct: show ? g.correct : [],
-    finishes: q?.type === "hanoi" ? g.finishes : undefined,
-    prompts: g.prompts?.filter((r) =>
+    finishes:
+      q?.type === "hanoi" || (q?.type === "grid" && show)
+        ? g.finishes
+        : undefined,
+    prompts:
       g.tv === key
-        ? r.display !== "phone"
-        : r.display !== "tv" && (!r.id || r.id === me?.id),
-    ),
+        ? screenPrompts(g)
+        : g.prompts?.filter(
+            (r) => r.display !== "tv" && (!r.id || r.id === me?.id),
+          ),
+    sharing: sharingView(g, me),
     mine: g.answers[me?.id],
     q: q && {
       text: q.text,
       type: q.type,
       tiles: q.tiles,
       disks: q.disks,
-      options: ["order", "choice"].includes(q.type) ? q.options : [],
+      options: isTask(q) ? [] : q.options,
       pattern: me && g.phase === "preview" ? q.answer : null,
       image: q.image,
       category: q.category,
       answer: show ? q.answer : null,
-      source: show ? q.source : null,
+      source: show && !isTask(q) ? q.source : null,
       explanation: show && g.config.explain ? q.explanation : null,
     },
   };
@@ -422,12 +526,38 @@ for (const { value } of db
   .prepare("SELECT value FROM store WHERE key LIKE 'room:%'")
   .all()) {
   const g = JSON.parse(value);
+  // Existing rooms used elimination and did not track a round baseline.
+  if (g.q && g.players.some((p) => p.beforeRound == null)) {
+    for (const p of g.players) {
+      p.beforeRound = 0;
+      delete p.safe;
+    }
+    if (!g.final) g.tie = null;
+  }
   upgradeRules(g.rules);
+  g.deck?.forEach(upgradeChoices);
+  // Keep the saved TV order, including in rooms with legacy per-player orders.
+  delete g.optionOrders;
+  if (
+    ["text", "number", "order"].includes(g.q?.type) ||
+    (g.q?.type === "closest" && !(g.q.options?.length >= 2))
+  ) {
+    const oldType = g.q.type;
+    upgradeChoices(g.q);
+    if (oldType === "order") {
+      for (const [id, value] of Object.entries(g.answers))
+        g.answers[id] = JSON.parse(value).join(" → ");
+    }
+    g.q.options = shuffle(g.q.options);
+  }
   if (Date.now() - g.updated > 86400000) {
     db.prepare("DELETE FROM store WHERE key=?").run("room:" + g.code);
     continue;
   }
-  if (["question", "preview"].includes(g.phase) && g.paused == null)
+  if (
+    ["countdown", "question", "preview"].includes(g.phase) &&
+    g.paused == null
+  )
     g.paused = Math.max(3000, g.deadline - (g.savedAt || g.updated));
   commit({ ...g, savedAt: null });
 }
@@ -501,17 +631,23 @@ function action(s, a) {
       key,
       name: (p?.name || a.name).slice(0, 20),
     });
+  } else if (["receiveMission", "completeMission"].includes(a.type)) {
+    check(p);
+    confirmMission(g, p, a.id, a.type);
+  } else if (a.type === "chooseFinal") {
+    check(p);
+    chooseFinal(g, p, a.turn, a.choice, receivedAt);
+  } else if (a.type === "share") {
+    check(p);
+    share(g, p, a.turn, a.recipients, receivedAt);
+  } else if (a.type === "ready") {
+    check(p);
+    confirmTask(g, p, a.turn);
   } else if (a.type === "answer") {
     check(p);
     if (a.turn === g.turn && answered(g, p)) return { answer: g.answers[p.id] };
     submit(g, p, a.turn, a.value, receivedAt);
-    if (
-      playing(g).every((x) => answered(g, x)) &&
-      g.players.every((x) =>
-        x.safe ? !online(g, x) || answered(g, x) : answered(g, x),
-      )
-    )
-      reveal(g, (x) => online(g, x));
+    if (playing(g).every((x) => answered(g, x))) reveal(g, (x) => online(g, x));
   } else {
     check(host, "Bare verten kan gjøre dette.");
     // Joining players also increment rev. Choosing a preset only needs its ID.
@@ -538,7 +674,7 @@ function action(s, a) {
         g.host = target.key;
         break;
       case "remove":
-        check(target && ["lobby", "done"].includes(g.phase));
+        check(target && g.phase === "lobby");
         g.players = g.players.filter((x) => x !== target);
         if (g.host === target.key) g.host = g.tv;
         break;
@@ -560,7 +696,7 @@ function action(s, a) {
         break;
       }
       case "pause":
-        check(["question", "preview"].includes(g.phase));
+        check(["countdown", "question", "preview"].includes(g.phase));
         if (g.paused == null) g.paused = Math.max(0, g.deadline - Date.now());
         else {
           g.deadline = Date.now() + g.paused;
@@ -571,18 +707,30 @@ function action(s, a) {
         check(g.phase === "question");
         reveal(g, (x) => online(g, x));
         break;
+      case "finishSharing":
+        check(
+          ["reveal", "round", "done"].includes(g.phase) && g.sharing?.deadline,
+        );
+        g.sharing.deadline = null;
+        break;
       case "next":
+        check(!g.sharing?.deadline, "Avslutt utdelingen først.");
         next(g);
+        break;
+      case "overrideMissions":
+        overrideMissions(g);
         break;
       case "skipQuestion":
       case "repeat": {
         check(["question", "reveal"].includes(g.phase));
         if (g.phase === "reveal") undoReveal(g);
         if (a.type === "skipQuestion") g.number--;
-        ask(g, a.type === "repeat");
+        ask(g, a.type === "repeat", a.type === "skipQuestion");
         break;
       }
       case "reset":
+        if (g.phase === "done")
+          check(!waitingForMissions(g), "Venter på at alle er klare.");
         return commit({
           setup: g.setup,
           lastGame: g.lastGame,
@@ -617,7 +765,7 @@ io.on("connection", (s) => {
     try {
       cb(action(s, a) || {});
     } catch (e) {
-      cb({ error: e.message });
+      cb({ error: publicError(e) });
     }
   });
   s.on("disconnect", () => {
@@ -626,7 +774,7 @@ io.on("connection", (s) => {
     const p = player(room, s.data.key);
     if (
       p &&
-      ["question", "preview"].includes(room.phase) &&
+      ["countdown", "question", "preview"].includes(room.phase) &&
       !online(room, p) &&
       !room.absent.includes(p.id)
     )
@@ -637,12 +785,28 @@ io.on("connection", (s) => {
 setInterval(() => {
   for (const room of rooms.values()) {
     if (
-      ["question", "preview"].includes(room.phase) &&
+      ["prepare", "podium"].includes(room.phase) &&
+      room.deadline <= Date.now()
+    ) {
+      const g = structuredClone(room);
+      advanceTimedPhase(g);
+      commit(g);
+      continue;
+    }
+    if (room.sharing?.deadline && room.sharing.deadline <= Date.now()) {
+      const g = structuredClone(room);
+      g.sharing.deadline = null;
+      commit(g);
+      continue;
+    }
+    if (
+      ["countdown", "question", "preview"].includes(room.phase) &&
       room.paused == null &&
       room.deadline <= Date.now()
     ) {
       const g = structuredClone(room);
-      if (g.phase === "preview") hideGrid(g);
+      if (g.phase === "countdown") beginQuestion(g);
+      else if (g.phase === "preview") hideGrid(g);
       else reveal(g, (p) => online(g, p));
       commit(g);
     }

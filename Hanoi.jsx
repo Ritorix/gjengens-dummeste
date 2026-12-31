@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { replay, pegs, hanoiDefaults } from "./hanoi.js";
+import { replay, pegs } from "./hanoi.js";
 import { RotateCcw, Undo2 } from "lucide-react";
 
 function Tower({ stacks, selected, tap }) {
@@ -37,6 +37,15 @@ function Tower({ stacks, selected, tap }) {
   );
 }
 
+export function HanoiExample({ step }) {
+  return (
+    <>
+      <Tower stacks={replay(2, "ABACBC".slice(0, step * 2))} />
+      <b>{["Start på A", "1. A → B", "2. A → C", "3. B → C · Løst!"][step]}</b>
+    </>
+  );
+}
+
 export function HanoiPractice() {
   const [disks, set] = useState(3);
   return (
@@ -56,14 +65,6 @@ export function HanoiPractice() {
         ))}
       </select>
       <Hanoi key={disks} disks={disks} />
-      <a
-        className="source"
-        href={hanoiDefaults.source}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Kilde
-      </a>
     </main>
   );
 }

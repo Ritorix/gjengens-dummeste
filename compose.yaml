@@ -3,6 +3,10 @@ services:
     build: .
     image: gjengens-dummeste:local
     restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "3000:3000"
     environment:

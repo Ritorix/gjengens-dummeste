@@ -1,17 +1,11 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { replay, shortest } from "./hanoi.js";
 
-import {
-  schedule,
-  escapeCount,
-  stageError,
-  stageFor,
-  soloRounds,
-  plannedStages,
-} from "./setup.js";
+import { schedule, isTask, roundCount, stageError } from "./setup.js";
 
+export class ValidationError extends Error {}
 export function check(ok, msg = "Ugyldig valg") {
-  if (!ok) throw Error(msg);
+  if (!ok) throw new ValidationError(msg);
 }
 export function shuffle(items) {
   const result = [...items];
@@ -21,10 +15,10 @@ export function shuffle(items) {
   }
   return result;
 }
-export const active = (g) => g.players.filter((p) => !p.safe);
 export const playing = (g) =>
-  active(g).filter((p) => !g.tie || g.tie.includes(p.id));
+  g.players.filter((p) => !g.tie || g.tie.includes(p.id));
 export const answered = (g, p) => Object.hasOwn(g.answers, p.id);
+
 const normalize = (s) => s.trim().toLowerCase().normalize();
 const numeric = (s) => Number(s.replace(",", "."));
 export function validate(q) {
@@ -43,7 +37,6 @@ export function validate(q) {
       q.text &&
         q.category &&
         q.pack &&
-        q.source === "original:grid" &&
         Number.isInteger(q.tiles) &&
         q.tiles >= 1 &&
         q.tiles <= 15,
@@ -60,12 +53,6 @@ export function validate(q) {
     );
     return;
   }
-  check(
-    typeof q.source === "string" &&
-      URL.canParse(q.source) &&
-      ["http:", "https:"].includes(new URL(q.source).protocol),
-    "Oppgi en gyldig kildelenke for hvert svar.",
-  );
   if (q.type === "hanoi") {
     if (q.rankPoints) {
       const points = String(q.rankPoints)
@@ -92,6 +79,12 @@ export function validate(q) {
     return;
   }
   check(
+    typeof q.source === "string" &&
+      URL.canParse(q.source) &&
+      ["http:", "https:"].includes(new URL(q.source).protocol),
+    "Oppgi en gyldig kildelenke for hvert svar.",
+  );
+  check(
     typeof q.text === "string" &&
       q.text.trim() &&
       typeof q.answer === "string" &&
@@ -100,25 +93,24 @@ export function validate(q) {
       q.pack,
     "Fyll ut spørsmål, svar, kategori og pakke.",
   );
-  check(["choice", "text", "closest", "number", "order"].includes(q.type));
-  if (["choice", "order"].includes(q.type)) {
+  check(
+    ["choice", "closest"].includes(q.type),
+    "Bruk flervalg for quizspørsmål.",
+  );
+  check(
+    Array.isArray(q.options) &&
+      q.options.length >= 2 &&
+      q.options.every((x) => typeof x === "string" && x.trim()) &&
+      new Set(q.options.map(normalize)).size === q.options.length,
+    "Bruk minst to ulike svar.",
+  );
+  check(q.options.includes(q.answer), "Velg et riktig svar.");
+  if (q.type === "closest")
     check(
-      Array.isArray(q.options) &&
-        q.options.length >= 2 &&
-        q.options.every((x) => typeof x === "string" && x.trim()) &&
-        new Set(q.options).size === q.options.length,
-      "Bruk minst to ulike svar.",
+      q.options.every((x) => Number.isFinite(numeric(x))) &&
+        new Set(q.options.map(numeric)).size === q.options.length,
+      "Bruk ulike tall som svaralternativer.",
     );
-    if (q.type === "choice")
-      check(q.options.includes(q.answer), "Velg et riktig svar.");
-    else
-      check(
-        q.answer === q.options.join(" → "),
-        "Fasiten må følge den angitte rekkefølgen.",
-      );
-  }
-  if (["closest", "number"].includes(q.type))
-    check(Number.isFinite(numeric(q.answer)), "Svaret må være et tall.");
   if (q.seconds)
     check(
       Number.isInteger(q.seconds) && q.seconds >= 3 && q.seconds <= 300,
@@ -126,6 +118,8 @@ export function validate(q) {
     );
 }
 export function validateSetup(options) {
+  for (const key of ["shareAllCorrect", "shareTask"])
+    check(options[key] === undefined || typeof options[key] === "boolean");
   check(
     options.avoidPrevious === undefined ||
       typeof options.avoidPrevious === "boolean",
@@ -177,7 +171,13 @@ export function start(g, content, options) {
   g.config = options;
   // Keep the original order for blocks where random drawing is disabled.
   g.deck = quiz;
+  // Older presets can restrict the deck by pack or category.
+  const selected = new Set(quiz.map((q) => q.id));
+  g.reserve = content.questions.filter(
+    (q) => q.enabled && !isTask(q) && !selected.has(q.id),
+  );
   g.drawCounts = [];
+  g.usedMissions = [];
   g.previousIds =
     options.avoidPrevious === false ? [] : (g.lastGame?.ids ?? []);
   g.rules = content.rules.filter(
@@ -187,28 +187,47 @@ export function start(g, content, options) {
         ? options.ruleIds.includes(r.id)
         : !options.social || !r.drink),
   );
-  g.cursor = 0;
   g.players.forEach((p) => {
-    p.safe = false;
+    p.score = 0;
     p.total = 0;
   });
   g.round = 0;
   newRound(g);
 }
 function newRound(g) {
+  g.missions = [];
   g.round++;
   g.number = 0;
   g.tie = null;
   g.winners = [];
-  if (!g.solo || g.round === 1) g.players.forEach((p) => (p.score = 0));
-  const n = active(g).length;
-  g.final = g.solo ? g.round > soloRounds(g.config) : n === 2;
+  g.sharing = null;
+  g.prompts = [];
+  g.final = g.round > roundCount(g.config);
   if (g.config.stages) {
-    g.sequence = stageFor(g.config, g.round, g.final).flatMap((b) =>
-      Array(b.count).fill(b),
-    );
+    const stage = g.final
+      ? g.config.stages.at(-1)
+      : g.config.stages[g.round - 1];
+    g.sequence = stage.flatMap((b) => Array(b.count).fill(b));
   }
-  g.slots = escapeCount(n);
+  for (const p of g.players) p.beforeRound = p.score;
+  if (g.final && !g.solo) {
+    for (const p of g.players) {
+      p.qualifying = p.beforeRound;
+      const ahead = g.players.filter(
+        (x) => x.beforeRound > p.beforeRound,
+      ).length;
+      p.bonus = Math.max(0, 3 - ahead);
+      p.score = p.bonus;
+    }
+    if (!g.config.social) {
+      const leaders = g.players.filter((p) => p.bonus === 3);
+      g.leader = leaders[randomInt(leaders.length)].id;
+      g.phase = "prepare";
+      g.turn = randomUUID();
+      g.deadline = Date.now() + 20000;
+      return;
+    }
+  }
   ask(g);
 }
 
@@ -218,7 +237,7 @@ function reservations(g) {
   const fixed = new Set(),
     needed = new Map();
   if (g.config.stages) {
-    const stages = plannedStages(g.config, g.players.length);
+    const stages = g.config.stages;
     for (let i = g.round - 1; i < stages.length; i++) {
       let skip = i === g.round - 1 ? g.number : 0;
       for (const { slot, count } of stages[i]) {
@@ -236,19 +255,36 @@ function reservations(g) {
   return { fixed, needed };
 }
 
-function drawQuestion(g, slot, random) {
+function drawQuestion(g, slot, random, exclude) {
   // JSON-safe counters, in last-seen order, survive disconnects and restarts.
   const counts = new Map(g.drawCounts);
   let question;
+  // In the finale an unused question takes precedence over a fixed selection.
+  if (g.final && slot.startsWith("q:") && counts.has(slot.slice(2))) {
+    const fixed = g.deck.find((q) => q.id === slot.slice(2));
+    slot = fixed ? "cat:" + fixed.category : "quiz";
+  }
   if (slot.startsWith("q:")) {
     question = g.deck.find((q) => q.id === slot.slice(2));
   } else {
     const { fixed, needed } = reservations(g);
     const previous = new Set(g.previousIds);
-    const any = slot === "quiz";
-    const pool = any
-      ? g.deck
-      : g.deck.filter((q) => q.category === slot.slice(4));
+    // An extra question must not exhaust the next scheduled category.
+    const category = slot.slice(4);
+    const any =
+      slot === "quiz" ||
+      (g.tie &&
+        g.deck.filter(
+          (q) =>
+            q.category === category && !counts.has(q.id) && !fixed.has(q.id),
+        ).length <= (needed.get(category) ?? 0));
+    let pool = any ? g.deck : g.deck.filter((q) => q.category === category);
+    if (g.final) {
+      const unused = (q) => !counts.has(q.id);
+      if (!pool.some(unused)) pool = g.deck;
+      if (!pool.some(unused)) pool = [...g.deck, ...(g.reserve ?? [])];
+      if (pool.some(unused)) pool = pool.filter(unused);
+    }
     check(pool.length, "Oppgaven finnes ikke lenger.");
     const free = new Map();
     for (const q of pool) {
@@ -261,6 +297,7 @@ function drawQuestion(g, slot, random) {
       const subset = candidates.filter(test);
       if (subset.length) candidates = subset;
     }
+    prefer((q) => q.id !== exclude);
     prefer((q) => !fixed.has(q.id));
     const min = candidates.reduce(
       (n, q) => Math.min(n, counts.get(q.id) ?? 0),
@@ -272,10 +309,8 @@ function drawQuestion(g, slot, random) {
     const eligible = new Set(pool.map((q) => q.id));
     const last = [...counts.keys()].reverse().find((id) => eligible.has(id));
     prefer((q) => q.id !== last);
-    if (random) {
-      prefer((q) => !previous.has(q.id));
-      if (!counts.size) prefer((q) => q.id !== g.previousIds?.at(-1));
-    }
+    prefer((q) => !previous.has(q.id));
+    if (!counts.size) prefer((q) => q.id !== g.previousIds?.at(-1));
     question = candidates[random ? randomInt(candidates.length) : 0];
   }
   check(question, "Oppgaven finnes ikke lenger.");
@@ -286,7 +321,20 @@ function drawQuestion(g, slot, random) {
   return question;
 }
 
-export function ask(g, repeat = false) {
+function lengthOfRound(g) {
+  return g.sequence?.length ?? (g.final ? g.config.final : g.config.count);
+}
+
+export function canRepeat(g) {
+  return (
+    !g.final ||
+    isTask(g.q) ||
+    (g.drawCounts?.length ?? 0) >= g.deck.length + (g.reserve?.length ?? 0)
+  );
+}
+
+export function ask(g, repeat = false, replace = false) {
+  if (repeat) check(canRepeat(g), "Det finnes fortsatt ubrukte spørsmål.");
   if (!repeat) {
     g.number++;
     // Older saved games have the original deck and no explicit slot order.
@@ -299,16 +347,30 @@ export function ask(g, repeat = false) {
         g.number === (g.final ? g.config.final : g.config.count))
         ? "task"
         : "quiz";
-    const block = g.sequence?.[(g.number - 1) % g.sequence.length];
+    const block = g.sequence?.[g.number - 1];
     let slot = block?.slot ?? order?.[g.number - 1] ?? fallback;
-    // A revealed hand-picked answer must not decide the tie on every retry.
-    if (g.tie && slot.startsWith("q:")) {
+    if (g.tie && (g.deck.length || g.reserve?.length))
+      slot = isTask(g.q) ? "quiz" : "cat:" + g.q.category;
+    // A swap or tiebreaker replaces only this turn, never the saved block.
+    if ((g.tie || replace) && slot.startsWith("q:")) {
       const category = g.deck.find((q) => q.id === slot.slice(2))?.category;
+      const { fixed } = reservations(g);
       slot = g.deck.some(
-        (q) => q.category === category && q.id !== slot.slice(2),
+        (q) => q.category === category && q.id !== g.q?.id && !fixed.has(q.id),
       )
         ? "cat:" + category
         : "quiz";
+    }
+    // Swapping a fixed task is a one-turn override. Leave its block intact.
+    if (replace && (slot === "task" || slot.startsWith("id:"))) {
+      const other = tasks.find((t) => t.id !== g.q.id);
+      if (other) slot = "id:" + other.id;
+      else if (g.deck.length) slot = "quiz";
+      else
+        check(
+          g.q.type === "grid",
+          "Det finnes ingen andre oppgaver i utvalget.",
+        );
     }
     let q;
     if (slot === "task" || slot.startsWith("id:")) {
@@ -318,14 +380,20 @@ export function ask(g, repeat = false) {
       [q] = tasks.splice(index, 1);
       tasks.push(q);
     } else {
-      q = drawQuestion(g, slot, block?.random ?? g.config.random ?? true);
+      q = drawQuestion(
+        g,
+        slot,
+        block?.random ?? g.config.random ?? true,
+        replace ? g.q?.id : undefined,
+      );
+      if (replace)
+        check(q.id !== g.q?.id, "Det finnes ingen andre spørsmål i utvalget.");
     }
     const previous = g.q?.answer;
     g.q = {
       ...q,
       seconds: block?.seconds ?? q.seconds,
-      ordered: q.type === "order" ? q.options : undefined,
-      options: q.shuffle || q.type === "order" ? shuffle(q.options) : q.options,
+      options: q.options,
     };
     if (q.type === "hanoi") g.q.answer = shortest(q.disks);
     if (q.type === "grid") {
@@ -337,18 +405,39 @@ export function ask(g, repeat = false) {
       } while (g.q.answer === previous);
     }
   }
-  g.phase = g.q.type === "grid" ? "preview" : "question";
+  g.ready = [];
+  g.double = g.final && !g.solo && !g.tie && g.number > lengthOfRound(g) - 3;
+  g.sharing = null;
+  if (!isTask(g.q)) g.q.options = shuffle(g.q.options);
   g.turn = randomUUID();
   g.answers = {};
   g.finishes = [];
   g.absent = [];
   g.correct = [];
   g.prompts = [];
+  g.paused = null;
+  if (isTask(g.q)) {
+    g.phase = "instructions";
+    g.duration = g.deadline = null;
+  } else beginQuestion(g);
+}
+export function confirmTask(g, p, turn) {
+  check(turn === g.turn && playing(g).includes(p));
+  if (g.ready.includes(p.id)) return;
+  check(g.phase === "instructions");
+  g.ready.push(p.id);
+  if (playing(g).every((x) => g.ready.includes(x.id))) {
+    g.phase = "countdown";
+    g.duration = 3500; // Three seconds, then half a second for “START!”
+    g.deadline = Date.now() + g.duration;
+  }
+}
+export function beginQuestion(g) {
+  g.phase = g.q.type === "grid" ? "preview" : "question";
   g.duration =
     (g.phase === "preview" ? g.q.preview : g.q.seconds || g.config.seconds) *
     1000;
   g.deadline = Date.now() + g.duration;
-  g.paused = null;
 }
 export function hideGrid(g) {
   g.phase = "question";
@@ -357,27 +446,29 @@ export function hideGrid(g) {
 }
 export function submit(g, p, turn, value, receivedAt = Date.now()) {
   check(turn === g.turn, "Spørsmålet er avsluttet.");
+  check(
+    !g.tie || g.tie.includes(p.id),
+    "Bare de som står likt deltar i omspillet.",
+  );
   if (answered(g, p)) return;
   check(
     g.phase === "question" && g.paused == null && g.deadline > receivedAt,
     "Svarfristen er ute eller spillet er satt på pause.",
   );
-  check(typeof value === "string" && value.trim() && value.length <= 4096);
   const q = g.q;
+  check(
+    typeof value === "string" &&
+      (value.trim() || (q.type === "grid" && value === "")) &&
+      value.length <= 4096,
+  );
   if (q.type === "hanoi")
     check(
       replay(q.disks, value)?.C.length === q.disks,
       "Flytt hele tårnet til C med lovlige trekk.",
     );
-  if (q.type === "choice") check(q.options.includes(value));
-  if (q.type === "order")
-    check(
-      JSON.stringify(JSON.parse(value).sort()) ===
-        JSON.stringify([...q.options].sort()),
-    );
-  if (["closest", "number"].includes(q.type))
-    check(Number.isFinite(numeric(value)), "Skriv et tall.");
-  if (q.type === "hanoi" && playing(g).includes(p)) {
+  if (q.type === "choice" || q.type === "closest")
+    check(q.options.includes(value), "Velg et av svaralternativene.");
+  if (q.type === "hanoi" || (q.type === "grid" && value === q.answer)) {
     // The order of accepted submissions is authoritative, even within one millisecond.
     const finishes = (g.finishes ??= []);
     const rank = finishes.length + 1;
@@ -391,22 +482,74 @@ export function submit(g, p, turn, value, receivedAt = Date.now()) {
         (table.at(-1) ?? playing(g).length + 1) - (rank - table.length),
       );
     const ms = Math.max(0, g.duration - (g.deadline - receivedAt));
-    finishes.push({ id: p.id, rank, points, ms });
+    finishes.push({ id: p.id, rank, points: points * (g.double ? 2 : 1), ms });
   }
   g.answers[p.id] = value;
 }
 export function award(g, p) {
   if (!playing(g).includes(p) || !g.correct.includes(p.id)) return 0;
-  return g.finishes?.find((f) => f.id === p.id)?.points ?? 1;
+  return g.finishes?.find((f) => f.id === p.id)?.points ?? (g.double ? 2 : 1);
 }
 export function undoReveal(g) {
+  g.missions = (g.missions ?? []).filter((m) => m.turn !== g.turn);
   for (const p of g.players)
     if (g.correct.includes(p.id)) {
       p.total--;
       p.score -= award(g, p);
     }
 }
+
+function missionsDue(g) {
+  return (
+    g.phase === "round" ||
+    g.phase === "done" ||
+    (g.phase === "reveal" && g.number >= lengthOfRound(g))
+  );
+}
+
+function blocksProgress(g, mission) {
+  return !mission.received || (missionsDue(g) && !mission.completed);
+}
+
+export function waitingForMissions(g) {
+  return (g.missions ?? []).some((m) => blocksProgress(g, m));
+}
+
+export function personalMissions(g, player) {
+  if (!player) return [];
+  return (g.missions ?? [])
+    .filter((m) => m.player === player.id && !m.completed)
+    .map(({ id, text, received }) => ({
+      id,
+      text,
+      received,
+      due: missionsDue(g),
+    }));
+}
+
+export function confirmMission(g, player, id, action) {
+  const mission = g.missions?.find(
+    (m) => m.id === id && m.player === player.id,
+  );
+  check(mission, "Oppdraget finnes ikke lenger.");
+  if (action === "receiveMission") mission.received = true;
+  else {
+    check(
+      action === "completeMission" && mission.received,
+      "Bekreft mottak først.",
+    );
+    mission.completed = true;
+  }
+}
+
+export function overrideMissions(g) {
+  check(waitingForMissions(g));
+  g.missions = g.missions.filter((m) => !blocksProgress(g, m));
+}
+
 function prompt(g, event, p) {
+  const allowPrivate =
+    g.phase !== "reveal" || (!g.tie && g.number <= lengthOfRound(g) - 2);
   const rules = g.rules.filter((r) => r.event === event);
   const override = event === "wrong" && rules.find((r) => r.id === g.q.rule);
   const matches = rules.filter(
@@ -414,9 +557,16 @@ function prompt(g, event, p) {
       (!r.category || r.category === g.q.category) &&
       (!r.round || r.round === g.round),
   );
+  // Track the template before substituting names, across all rounds.
+  const available = (rule) =>
+    rule.display !== "phone" ||
+    (allowPrivate && !g.usedMissions?.includes(normalize(rule.text)));
+  const eligible = matches.filter(available);
+  if (override ? !available(override) : matches.length && !eligible.length)
+    return false;
   const r =
     override ||
-    shuffle(matches).sort(
+    shuffle(eligible).sort(
       (a, b) => !!b.category + !!b.round - (!!a.category + !!a.round),
     )[0] ||
     (!g.config.ruleIds && ["wrong", "timeout"].includes(event)
@@ -426,6 +576,11 @@ function prompt(g, event, p) {
         }
       : null);
   if (!r) return false;
+  if (r.display === "phone") {
+    (g.usedMissions ??= []).push(normalize(r.text));
+    // A group event still issues the mission to just one phone.
+    p ??= g.players[randomInt(g.players.length)];
+  }
   const vars = {
     player: p?.name || "Alle",
     round: g.round,
@@ -436,13 +591,160 @@ function prompt(g, event, p) {
       .map((id) => g.players.find((p) => p.id === id)?.name)
       .join(", "),
   };
+  const text = r.text.replace(/\{(\w+)\}/g, (s, key) => vars[key] ?? s);
+  if (r.display === "phone") {
+    (g.missions ??= []).push({
+      id: randomUUID(),
+      player: p.id,
+      turn: g.turn,
+      text,
+      received: false,
+      completed: false,
+    });
+    return true;
+  }
   g.prompts.push({
     id: p?.id,
     display: r.display,
-    text: r.text.replace(/\{(\w+)\}/g, (s, key) => vars[key] ?? s),
+    template: p
+      ? r.text.replace(/\{(\w+)\}/g, (s, key) =>
+          key === "player" ? s : (vars[key] ?? s),
+        )
+      : undefined,
+    text,
   });
   return true;
 }
+const names = new Intl.ListFormat("nb", { type: "conjunction" });
+export function screenPrompts(g) {
+  const result = [];
+  const groups = new Map();
+  for (const r of g.prompts ?? []) {
+    if (r.display === "phone") continue;
+    if (!r.id || !r.template) {
+      result.push({ text: r.text });
+      continue;
+    }
+    if (!groups.has(r.template)) {
+      const group = { template: r.template, players: [] };
+      groups.set(r.template, group);
+      result.push(group);
+    }
+    groups
+      .get(r.template)
+      .players.push(g.players.find((p) => p.id === r.id).name);
+  }
+  return result.map(({ text, template, players }) => {
+    if (!template) return { text };
+    const list = names.format(players);
+    return {
+      text: template.includes("{player}")
+        ? template.replaceAll("{player}", () => list)
+        : `${list}: ${template}`,
+    };
+  });
+}
+
+function startSharing(g) {
+  if (g.solo || g.tie) return;
+  const task = isTask(g.q);
+  const enabled = task ? g.config.shareTask : g.config.shareAllCorrect;
+  if (!(enabled ?? !g.config.social)) return;
+  let givers;
+  if (task) {
+    const winner = g.finishes[0]?.id;
+    if (!winner) return;
+    givers = [winner];
+  } else {
+    // A nearest guess earns points, but only an exact answer counts here.
+    if (!g.players.every((p) => g.answers[p.id] === g.q.answer)) return;
+    givers = g.players.map((p) => p.id);
+  }
+  distribute(g, givers, task ? 3 : 1);
+}
+
+function distribute(g, givers, amount) {
+  g.sharing = {
+    givers,
+    amount,
+    deadline: Date.now() + 15000,
+    gifts: {},
+  };
+}
+
+export function share(g, p, turn, recipients, now = Date.now()) {
+  const s = g.sharing;
+  check(turn === g.turn && s?.givers.includes(p.id), "Du kan ikke dele ut nå.");
+  if (s.gifts[p.id]) return;
+  check(s.deadline > now, "Tiden er ute.");
+  check(
+    Array.isArray(recipients) &&
+      recipients.length === s.amount &&
+      recipients.every(
+        (id) => id !== p.id && g.players.some((x) => x.id === id),
+      ),
+    "Velg hvem som skal få slurkene.",
+  );
+  s.gifts[p.id] = recipients;
+  if (s.givers.every((id) => s.gifts[id])) s.deadline = null;
+  if (g.phase === "prepare") {
+    g.chaos = true;
+    p.bonus = p.score = 0;
+    g.phase = "chaos";
+    g.deadline = null;
+  }
+}
+
+export function chooseFinal(g, p, turn, choice, now = Date.now()) {
+  check(
+    g.phase === "prepare" &&
+      turn === g.turn &&
+      p.id === g.leader &&
+      !g.sharing &&
+      g.deadline > now,
+    "Valget er avsluttet.",
+  );
+  check(["bonus", "chaos"].includes(choice));
+  if (choice === "bonus") return ask(g);
+  distribute(g, [p.id], 10);
+  g.deadline = g.sharing.deadline;
+}
+
+export function sharingView(g, me) {
+  const s = g.sharing;
+  if (!s || (g.phase === "prepare" && me?.id !== g.leader)) return;
+  if (g.phase === "chaos") {
+    const totals = {};
+    for (const id of s.gifts[g.leader]) totals[id] = (totals[id] ?? 0) + 1;
+    return { totals };
+  }
+  return {
+    amount: s.amount,
+    givers: s.givers,
+    deadline: s.deadline,
+    count: Object.keys(s.gifts).length,
+    sent: !!s.gifts[me?.id],
+    gifts: s.deadline == null ? s.gifts : undefined,
+  };
+}
+
+export function advanceTimedPhase(g) {
+  if (g.phase === "prepare") return ask(g);
+  check(g.phase === "podium");
+  if (g.place > 1) {
+    g.place = g.podium[g.place - 1] ? g.place - 1 : 1;
+    g.deadline = Date.now() + 2000;
+    return;
+  }
+  g.phase = "done";
+  g.deadline = null;
+  const last = Math.min(...g.players.map((p) => p.score));
+  const losers = g.players.filter((p) => p.score === last);
+  g.loser = names.format(losers.map((p) => p.name));
+  for (const p of losers) prompt(g, "final", p);
+  if (!g.config.social) distribute(g, g.winners, 5);
+}
+
 export function reveal(g, online) {
   const q = g.q;
   const eligible = playing(g);
@@ -459,19 +761,8 @@ export function reveal(g, online) {
       q.type === "hanoi"
         ? replay(q.disks, value)?.C.length === q.disks
         : q.type === "closest"
-          ? diff(p) <= best
-          : q.type === "number"
-            ? diff(p) <= (q.tolerance || 0)
-            : q.type === "order"
-              ? value ===
-                JSON.stringify(
-                  q.ordered ?? g.deck[(g.cursor - 1) % g.deck.length].options,
-                )
-              : q.type === "text"
-                ? q.answer
-                    .split(";")
-                    .some((a) => normalize(a) === normalize(value))
-                : value === q.answer;
+          ? diff(p) === 0 || (eligible.includes(p) && diff(p) === best)
+          : value === q.answer;
     if (ok) {
       g.correct.push(p.id);
       p.total++;
@@ -480,54 +771,68 @@ export function reveal(g, online) {
   }
   g.phase = "reveal";
   g.paused = null;
+  startSharing(g);
   if (
     !g.solo &&
     g.players.every((p) => answered(g, p) && !g.correct.includes(p.id)) &&
     prompt(g, "all")
   )
     return;
-  for (const p of g.players) {
+  const recipients = g.rules.some((r) => r.display === "phone")
+    ? shuffle(g.players)
+    : g.players;
+  for (const p of recipients) {
     if (!answered(g, p)) {
-      if (online(p) && !g.absent.includes(p.id)) prompt(g, "timeout", p);
+      if (
+        (!g.tie || eligible.includes(p)) &&
+        online(p) &&
+        !g.absent.includes(p.id)
+      )
+        prompt(g, "timeout", p);
     } else if (!g.correct.includes(p.id)) prompt(g, "wrong", p);
   }
 }
 export function next(g) {
+  check(!waitingForMissions(g), "Venter på at alle er klare.");
   if (g.phase === "round") return newRound(g);
+  if (g.phase === "chaos") return ask(g);
   check(g.phase === "reveal");
-  if (
-    g.number <
-    (g.sequence?.length ?? (g.final ? g.config.final : g.config.count))
-  )
-    return ask(g);
+  g.sharing = null;
+  if (g.number < lengthOfRound(g)) return ask(g);
+  g.missions = [];
+  g.prompts = [];
+  g.turn = randomUUID();
+  g.deadline = null;
   if (g.solo) {
-    g.prompts = [];
     g.phase = g.final ? "done" : "round";
     return;
   }
-  const players = playing(g).sort((a, b) => b.score - a.score);
-  const slots = g.slots - g.winners.length;
-  const cutoff = players[slots - 1].score;
-  const tied = players.filter((p) => p.score === cutoff);
-  g.winners.push(...players.filter((p) => p.score > cutoff).map((p) => p.id));
-  if (tied.length + g.winners.length > g.slots) {
-    g.tie = tied.map((p) => p.id);
+  if (!g.final) {
+    g.phase = "round";
+    const best = Math.max(...g.players.map((p) => p.score - p.beforeRound));
+    if (best > 0) {
+      const leaders = g.players.filter((p) => p.score - p.beforeRound === best);
+      g.winners = leaders.map((p) => p.id);
+      for (const p of leaders) prompt(g, "escape", p);
+      if (!g.config.social) distribute(g, g.winners, 3);
+    }
+    prompt(g, "round");
+    return;
+  }
+  const best = Math.max(...g.players.map((p) => p.score));
+  const leaders = g.players.filter((p) => p.score === best);
+  if (leaders.length > 1) {
+    g.tie = leaders.map((p) => p.id);
     return ask(g);
   }
-  g.winners.push(...tied.map((p) => p.id));
-  g.prompts = [];
   g.tie = null;
-  for (const p of active(g))
-    if (g.winners.includes(p.id)) {
-      p.safe = true;
-      if (!g.final) prompt(g, "escape", p);
-    }
-  if (g.final) {
-    g.phase = "done";
-    g.loser = active(g)[0].name;
-    prompt(g, "final", active(g)[0]);
-  } else {
-    g.phase = "round";
-    prompt(g, "round");
+  g.winners = [leaders[0].id];
+  g.phase = "podium";
+  g.podium = {};
+  for (const p of g.players) {
+    const place = 1 + g.players.filter((x) => x.score > p.score).length;
+    if (place <= 3) (g.podium[place] ??= []).push(p.id);
   }
+  g.place = g.podium[3] ? 3 : 2;
+  g.deadline = Date.now() + 2000;
 }

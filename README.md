@@ -1,10 +1,10 @@
 # Gjengens Dummeste
 
-Hvem klarer å slippe unna finalen? I hver runde blir de beste spillerne **trygge**. De to siste må duellere, og taperen får tittelen _Gjengens Dummeste_.
+Alle samler poeng gjennom rundene og møtes i finalen. Der kårer dere **Gjengens Smarteste** og **Gjengens Dummeste**.
 
 **1–20 spillere · Én felles skjerm · Én mobil per spiller**
 
-Spiller du alene, spiller du alle rundene og finalen én gang og samler poeng. Solospill registreres ikke i taperhistorikken. Med to spillere går dere rett til finalen.
+Spiller du alene, samler du poeng gjennom hele spillet uten bonus eller utdelinger. Solospill registreres ikke i taperhistorikken.
 
 Dere spiller i nettleseren. Ingen trenger å laste ned en app eller opprette en konto. Én person er vert og styrer spillet. Verten kan også delta.
 
@@ -12,16 +12,14 @@ Dere spiller i nettleseren. Ingen trenger å laste ned en app eller opprette en 
 
 1. **Skann QR-koden på TV-en** med mobilkameraet. Du kan også åpne spilladressen fra verten, skrive inn den firesifrede spillkoden og trykke **Bli med**.
 2. Velg kallenavn og figur. Trykk **Bli med** og sjekk at navnet ditt vises på TV-en.
-3. Når spillet starter, svarer du på mobilen før tiden går ut. På flervalg sender du svaret med én gang du trykker. Du kan ikke ombestemme deg etter at svaret er registrert.
-4. Se etter **Svar registrert!** Når fasiten vises, kan du trykke **Kilde** hvis det blir diskusjon rundt bordet.
-
-Har du blitt **trygg**? Da slipper du finalen. Du kan fortsatt spille for moro skyld, men du tar ikke poeng eller plasseringer fra dem som fortsatt konkurrerer.
+3. Svaralternativene stokkes én gang per spørsmål og vises i samme rekkefølge på TV-en og alle mobilene. Trykk på svaret på mobilen før tiden går ut. Svaret sendes med én gang.
+4. Se etter **Svar registrert!** Når fasiten på et quizspørsmål vises, kan du trykke **Kilde**.
 
 ## Skal du være vert?
 
 Åpne spilladressen på en TV eller en datamaskin koblet til TV-en. Hvis dere mangler en spilladresse, finner den som skal sette opp spillet veiledningen i [siste kapittel](#for-teknisk-personell).
 
-1. Trykk **Opprett spill på TV**. La QR-koden stå på skjermen mens alle blir med.
+1. Trykk **Opprett spill**. La QR-koden stå på skjermen mens alle blir med.
 2. Vil du spille selv? Bli med fra din egen mobil. Trykk på tannhjulet ved siden av navnet ditt på TV-en for å styre spillet fra mobilen.
 3. Åpne **Spilloppsett** og velg et lagret spill. Første gang anbefaler vi **Standard**.
 4. Trykk **Start spillet** når alle er med. Én spiller er nok.
@@ -46,29 +44,30 @@ Enkelte spørsmål og praktiske oppgaver har egen tidsfrist. Under **Beregn spil
 1. Gå til **Admin → Spilloppsett → Opprett spilloppsett**, eller dupliser et spill. Gi det et navn og velg standard svartid.
 2. Velg en runde under **Legg til i**. Trykk på kategorier, praktiske oppgaver eller enkeltspørsmål. Du kan søke på spørsmålet. For en kategori velger du hvor mange spørsmål som trekkes. Når alle spørsmålene er brukt, kan de komme igjen.
 3. Dra innholdet i riktig rekkefølge eller bruk pilene og **Flytt til**. Skriv inn antall sekunder for å overstyre svartiden. Et tomt felt bruker oppgavens egen tid eller spillets standard.
-4. Legg til eller dupliser runder og fyll ut finalen. Hver runde må ha 1–20 oppgaver. Spillet går til finalen når to spillere gjenstår. Trengs det flere runder, begynner spillet på første runde igjen.
+4. Legg til eller dupliser runder og fyll ut finalen. Hver runde må ha 1–20 oppgaver. Alle spiller hver runde én gang, uansett antall spillere.
 5. Velg **Straffer**, kryss av for ønskede oppgaver per hendelse og trykk **Lagre spilloppsett**. Vertene kan velge spillet på forsiden og i venterommet.
 
-Ved omspill erstattes håndplukkede spørsmål med nye spørsmål fra samme kategori hvis mulig, ellers fra hele quizbanken.
+Ved omspill og **Bytt spørsmål** erstattes håndplukkede spørsmål med nye spørsmål fra samme kategori hvis mulig, ellers fra hele quizbanken. **Gjenta spørsmål** beholder spørsmålet.
 
 ### Tilfeldig trekking
 
 **Tilfeldig trekking** er på som standard for hver kategori. Slå det av for å bruke rekkefølgen i spørsmålsbanken. Rekkefølgen på kategorier, praktiske oppgaver og håndplukkede spørsmål ligger fast.
 
-Spillet holder oversikt over hvilke spørsmål som er vist, også i omspill og finale. Det sparer håndplukkede spørsmål til den valgte plassen så langt det er mulig. Når en kategori er tom, starter en ny trekning. Antallet i spillbyggeren tar hensyn til hvor mange runder som spilles med valgt antall spillere, uten omspill.
+Spillet sparer håndplukkede spørsmål til den valgte plassen så langt det er mulig. I ordinære runder kan en tom kategori starte på nytt. I finalen og omspill trekker spillet først ubrukte spørsmål fra ønsket kategori, deretter fra hele den aktive quizbanken. Et brukt enkeltspørsmål byttes også ut. **Gjenta spørsmål** blir tilgjengelig for quiz i finalen først når hele banken er brukt. Praktiske oppgaver kan gjentas.
 
-**Unngå spørsmål fra forrige spill** er på som standard. Ved tilfeldig trekking prioriteres spørsmål som ikke var med i forrige fullførte spill på samme vertsskjerm. Dette gjelder både **Spill igjen** og nye rom i samme nettleser så lenge det forrige rommet er lagret. Er det for få nye spørsmål, brukes gamle om igjen. Å gjenta en oppgave fra vertskontrollene gir samme oppgave.
+**Unngå spørsmål fra forrige spill** er på som standard. Spillet prioriterer spørsmål som ikke var med i forrige fullførte spill på samme vertsskjerm, også ved fast rekkefølge. Dette gjelder både **Spill igjen** og nye rom i samme nettleser så lenge det forrige rommet er lagret. Er det for få nye spørsmål, brukes gamle om igjen. Å gjenta en oppgave fra vertskontrollene gir samme oppgave. **Bytt spørsmål** på en praktisk oppgave velger en annen oppgave, eller et quizspørsmål dersom ingen annen praktisk oppgave er tilgjengelig.
 
 ## Poeng, omspill og finale
 
-- **Vanlige spørsmål:** Riktig svar gir 1 poeng. Feil svar eller ingen svar gir 0. På «Nærmest vinner» får alle som er like nær fasiten, poeng hvis ingen er nærmere.
-- **Etter hver runde:** Én eller flere av spillerne med flest poeng blir trygge. Resten starter neste runde med 0 poeng.
-- **Ved poenglikhet:** Hvis det er uavgjort om hvem som slipper unna, får de som står likt, ekstra spørsmål til det er avgjort.
-- **Finalen:** De to siste starter på likt. Den med flest finalepoeng slipper unna. Den andre blir **Gjengens Dummeste**.
-
-**Eksempel:** Fire venner spiller. Kari får flest poeng i første runde og er trygg. I neste runde slipper Ola unna. Emil og Ida møtes i finalen. Ida vinner 4–3, så Emil får tittelen.
+- **Vanlige spørsmål:** Riktig svar gir 1 poeng. På «Nærmest vinner» får alle med det nærmeste svaret poeng.
+- **Etter hver runde:** Resultatlisten viser poeng i runden og sammenlagt. Den som har fått flest poeng i selve runden, deler ut tre slurker. Ved delt seier får hver vinner tre. Ingen deler ut hvis alle fikk null.
+- **Finalen:** Sammenlagtplasseringen gir 3, 2 eller 1 bonuspoeng for henholdsvis første-, andre- og tredjeplass. Resten starter på null. Ved delt førsteplass får begge tre bonuspoeng og neste spiller får ett. De tre siste oppgavene i finalen gir doble poeng. Stillingen er skjult til premieutdelingen.
+- **Omspill:** Ved delt førsteplass spiller bare de som leder, til én vinner. Omspill gir vanlige poeng.
+- **Premieutdeling:** Vinneren blir **Gjengens Smarteste** og får dele ut fem slurker. Alle med laveste finalepoengsum får tittelen **Gjengens Dummeste**.
 
 ## Praktiske oppgaver
+
+Les forklaringen på mobilen og trykk **Jeg har forstått – jeg er klar!** Når alle som konkurrerer har bekreftet, teller spillet ned til felles start.
 
 Vil dere bare spille én type oppgave? Legg inn den samme oppgaven i runden og finalen.
 
@@ -76,7 +75,7 @@ Vil dere bare spille én type oppgave? Legg inn den samme oppgaven i runden og f
 
 Alle får se det samme tilfeldige mønsteret på mobilen i 5 sekunder. Når rutene slukker, har du 15 sekunder på å trykke på de samme rutene. Trykk igjen for å fjerne et valg. Trykk **Lås mønster** når du er klar.
 
-Du får **1 poeng** hvis alle rutene stemmer. På TV-en ser dere det opprinnelige mønsteret når fasiten vises.
+Du kan levere uansett hvor mange ruter du har valgt. Bare helt riktige mønstre gir poeng. Raskeste riktige løsning gir like mange poeng som antall spillere, deretter ett mindre for hver plass. På TV-en ser dere det opprinnelige mønsteret når fasiten vises.
 
 ### Hanois tårn – raskest ferdig får flest poeng
 
@@ -98,7 +97,22 @@ Førsteplassen gir like mange poeng som det er spillere igjen i konkurransen, me
 
 ## Straffer
 
-Spillet trekker blant valgte straffer for hver hendelse. Ingen kryss betyr ingen straff. Også trygge spillere kan få en oppgave. Hvis alle svarer feil, kan hele gjengen få én fellesstraff. Åpne og lagre eldre oppsett i spillbyggeren for å velge straffene selv.
+TV-en samler like straffer på én linje. På mobilen ser du din egen straff.
+
+Velger du **Vis på → Mobil** i admin, blir straffen et hemmelig oppdrag. Bekreft mottak før neste spørsmål. Åpne **Mine oppdrag** på mobilen for å lese oppdraget igjen og bekrefte gjennomføring før runden avsluttes. Det deles ikke ut nye oppdrag på de to siste spørsmålene i hver runde, inkludert finalen, eller i omspill.
+
+Hvert hemmelig oppdrag kan bare deles ut én gang i hele spillet, inkludert finalen. Ved en felles hendelse får én tilfeldig spiller oppdraget. Først når dere starter et nytt spill, blir oppdraget tilgjengelig igjen.
+
+Oppdrag som utløses av selve runderesultatet eller sluttresultatet, bekreftes på resultatsiden før spillet går videre. TV-en viser bare en ventemelding. Verten kan bruke **Vertskontroller → Overstyr venting** hvis noen ikke får bekreftet.
+
+Under **Straffer** i spillbyggeren kan du velge to typer utdeling:
+
+- Hvis alle svarer helt riktig på et quizspørsmål, kan hver spiller dele ut én slurk.
+- I praktiske oppgaver kan den raskeste med riktig løsning fordele tre slurker mellom én eller flere andre spillere.
+
+Velg mottakere på mobilen og trykk **Bekreft utdeling**. TV-en viser summene når alle har bekreftet, etter 15 sekunder eller når verten avslutter utdelingen. Bare bekreftede utdelinger teller. Utdeling er av i solospill.
+
+Spillet trekker blant valgte straffer for hver hendelse. Ingen kryss betyr ingen straff. Hvis alle svarer feil, kan hele gjengen få én fellesstraff. Åpne og lagre eldre oppsett i spillbyggeren for å velge straffene selv.
 
 ## Hvis noe går galt underveis
 
@@ -180,7 +194,8 @@ Compose publiserer porten på alle nettverksgrensesnitt. Ved offentlig drift bø
 
 ### Brukere, lagring og gjenoppretting
 
-- **Administrator:** Ved første oppstart opprettes en konto med `ADMIN_USERNAME` og `ADMIN_PASSWORD` (minst 10 tegn). Senere passordendringer gjøres under **Administratorer**. Endringer i `.env` overskriver ikke kontoen. Ved direkte oppstart uten passord og uten eksisterende konto er administrasjon deaktivert. Administratorøkter utløper etter 12 timer eller ved omstart.
+- **Administrator:** Ved første oppstart opprettes en konto med `ADMIN_USERNAME` og `ADMIN_PASSWORD` (minst 10 tegn). Senere passordendringer gjøres under **Administratorer**. Endringer i `.env` overskriver ikke kontoen. Ved direkte oppstart uten passord og uten eksisterende konto er administrasjon deaktivert. Administratorøkter utløper etter 12 timer eller ved omstart. Ny innlogging erstatter forrige økt i samme nettleser. Passordbytte avslutter alle økter for kontoen.
+- **Drift:** Containeren har skrivebeskyttet rotfilsystem. Sørg for at `/app/data` er skrivbar for `node`. Med HTTPS i `PUBLIC_URL` sendes sikre informasjonskapsler og HSTS for vertsnavnet i ett år. Bruk et eget vertsnavn med fungerende HTTPS og WebSocket-støtte.
 - **Sikkerhetskopi:** Stopp containeren og kopier hele volumet `game-data`, montert på `/app/data`. Ta med SQLite-filene og `images/`. **`docker compose down -v` sletter volumet.** JSON-eksport inneholder spillinnhold og bildereferanser, men utelater bildefiler, økter, brukere og historikk.
 - **Spillerøkter:** Enhetsidentiteten ligger i en informasjonskapsel i 30 dager. Nettleseren henter oppdatert spillstatus ved gjenoppkobling. Første godkjente svar gjelder. Rom uten tilkoblede enheter utløper etter 24 timers inaktivitet.
 - **Omstart:** En avbrutt nedtelling gjenopprettes på pause. Ved bråstopp beregnes gjenværende tid fra sist lagrede tilstand. Verten kan fortsette når spillerne er tilbake.
@@ -191,10 +206,10 @@ Startinnholdet er 160 norske spørsmål, fire mønsteroppgaver og Hanois tårn. 
 
 | Felt eller type     | Format                                                                                                                                                  |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options`, `answer` | Svaralternativer som JSON-liste. Skill godkjente fritekstvarianter med semikolon.                                                                       |
-| `source`            | HTTP(S)-lenke til fasiten. Kontroller selv at kilden støtter svaret.                                                                                    |
+| `options`, `answer` | For `choice` og `closest`: minst to ulike svar som JSON-liste med tekstverdier. `answer` skal finnes i listen. Bruk tall for `closest`. |
+| `source`            | HTTP(S)-lenke til fasiten for quizspørsmål. Kan stå tom for praktiske oppgaver. |
 | `seconds`           | `0` bruker oppsettets tidsfrist for vanlige spørsmål. Praktiske oppgaver krever 3–300 sekunder.                                                         |
-| `type=grid`         | `source=original:grid`, `tiles=1…15`, `preview=2…15` sekunder. Ved gjentakelse beholdes mønsteret.                                                      |
+| `type=grid`         | `tiles=1…15`, `preview=2…15` sekunder. Ved gjentakelse beholdes mønsteret. |
 | `type=hanoi`        | `disks=2…5`. Valgfritt `rankPoints`, f.eks. `10,7,5`, gir 10, 7, 5, 4 og 3 poeng med fem deltakere. Videre plasseringer synker med ett poeng ned til 1. |
 
 Serveren kontrollerer trekkene i Hanois tårn og rangerer gyldige løsninger i mottaksrekkefølge. Nettverksforsinkelse teller med i tiden, pauser trekkes fra. Bare spillere som konkurrerer i den aktuelle oppgaven, får plassering.

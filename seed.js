@@ -1,6 +1,129 @@
 import { randomUUID } from "node:crypto";
 import { hanoiDefaults } from "./hanoi.js";
 
+const alternatives = new Map([
+  ["gul", ["grønn", "oransje", "rød"]],
+  ["potato", ["carrot", "tomato", "onion"]],
+  ["fossekall", ["havørn", "kjøttmeis", "dompap"]],
+  ["Oslo", ["Bergen", "Trondheim", "Stavanger"]],
+  ["ku", ["geit", "sau", "hest"]],
+  ["fredag", ["onsdag", "lørdag", "søndag"]],
+  ["mai", ["juni", "mars", "februar"]],
+  ["Melkeveien", ["Andromedagalaksen", "Triangelgalaksen", "Virvelgalaksen"]],
+  ["Jupiter", ["Saturn", "Neptun", "Uranus"]],
+  ["yen", ["yuan", "won", "baht"]],
+  ["2469", ["2283", "2561", "2405"]],
+  ["1905", ["1814", "1901", "1914"]],
+  ["86400", ["84600", "60480", "96000"]],
+  ["1969", ["1961", "1967", "1972"]],
+  ["42195", ["42000", "42150", "42295"]],
+  ["206", ["186", "216", "226"]],
+  ["10080", ["10800", "9800", "10200"]],
+  ["1912", ["1908", "1914", "1921"]],
+  ["1000", ["100", "10000", "500"]],
+  ["1994", ["1988", "1992", "1998"]],
+]);
+
+// Only update known defaults, including the first multiple-choice conversion.
+function refineDefault(q) {
+  if (q.pack !== "Gjengens favoritter" || q.type !== "choice") return false;
+  if (q.text === "Norges nasjonalfugl" && q.answer === "fossekall") {
+    q.text = "Hvilken fugl er Norges nasjonalfugl?";
+  } else if (q.text === "Hovedstaden i Norge" && q.answer === "Oslo") {
+    q.text = "Hva er hovedstaden i Norge?";
+  } else if (
+    q.text === "Hva er et hattrick i fotball?" &&
+    q.answer === "Tre mål av samme spiller"
+  ) {
+    q.text = "Hva må til for å få et hattrick i én og samme fotballkamp?";
+  } else if (q.category === "Klokka") {
+    const match = /^Hvor mange minutter er (\d+) t og (\d+) min\?$/.exec(
+      q.text,
+    );
+    if (!match) return false;
+    const hours = Number(match[1]),
+      minutes = Number(match[2]);
+    const n = hours * 60 + minutes;
+    const old =
+      hours < 10 ? [n, n + 1, n + 3, n - 2] : [n, n - 2, n - 1, n - 3];
+    if (
+      hours < 1 ||
+      hours > 15 ||
+      minutes !== ((hours % 7) + 3) * 5 ||
+      q.answer !== String(n) ||
+      !q.options?.length ||
+      q.options.length !== 4 ||
+      !old.every((value, i) => q.options[i] === String(value))
+    )
+      return false;
+    const offsets = [
+      [-60, -5, 10],
+      [-10, 5, 60],
+      [-30, -10, -5],
+      [5, 15, 30],
+    ];
+    q.options = [n, ...offsets[hours % 4].map((delta) => n + delta)].map(
+      String,
+    );
+  } else return false;
+  return true;
+}
+
+// Convert legacy banks in place so presets, overrides and sources retain their IDs.
+export function upgradeChoices(q) {
+  if (q.type === "choice") return refineDefault(q);
+  if (q.type === "closest" && q.options?.length >= 2) return false;
+  if (!["text", "number", "order", "closest"].includes(q.type)) return false;
+  const aliases =
+    q.type === "text"
+      ? q.answer
+          .split(";")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [q.answer];
+  const answer = aliases[0] ?? "";
+  let wrong = alternatives.get(answer);
+  if (q.type === "order") {
+    const parts = q.ordered ?? q.options;
+    wrong = parts.slice(1, 4).map((_, i) => {
+      const list = [...parts];
+      [list[0], list[i + 1]] = [list[i + 1], list[0]];
+      return list.join(" → ");
+    });
+  } else if (q.type === "number" || (q.type === "closest" && !wrong)) {
+    const n = Number(answer.replace(",", "."));
+    const step = Math.max(1, Math.ceil((Number(q.tolerance) || 0) + 1));
+    const offsets =
+      n >= step * 3
+        ? [
+            [-1, 2, -3],
+            [1, 3, -2],
+            [-2, -1, -3],
+            [1, -1, 2],
+          ][q.text.length % 4]
+        : [1, 2, 4];
+    wrong = offsets.map((k) =>
+      String(Number((n + step * k).toPrecision(12))).replace(".", ","),
+    );
+  } else if (q.type === "text") {
+    if (aliases.length > 1) q.answerVariants = aliases;
+    wrong = wrong ?? [
+      ...(q.options ?? []),
+      "Ingen av disse",
+      "Alle alternativene",
+      "Ukjent",
+    ];
+  }
+  q.options = [
+    answer,
+    ...[...new Set(wrong)].filter((s) => s && !aliases.includes(s)).slice(0, 3),
+  ];
+  q.answer = answer;
+  if (q.type !== "closest") q.type = "choice";
+  refineDefault(q);
+  return true;
+}
+
 export function hanoiQuestion() {
   return {
     ...hanoiDefaults,
@@ -9,6 +132,18 @@ export function hanoiQuestion() {
     category: "Praktisk oppgave",
     enabled: true,
     difficulty: "Middels",
+  };
+}
+
+export function maxMission() {
+  return {
+    id: randomUUID(),
+    name: "Planer med Max",
+    event: "wrong",
+    display: "phone",
+    text: "Planlegg noe med Max, men kanseller når han ikke jobber",
+    enabled: true,
+    drink: false,
   };
 }
 
@@ -257,7 +392,7 @@ Lyd går raskere i vann enn i luft.|Sant`.split("\n"))
       tiles,
       answer: "",
       type: "grid",
-      source: "original:grid",
+      source: "",
       options: [],
       enabled: true,
       difficulty: "Middels",
@@ -266,14 +401,11 @@ Lyd går raskere i vann enn i luft.|Sant`.split("\n"))
     });
   }
   questions.push(hanoiQuestion());
+  questions.forEach(upgradeChoices);
   return {
     questions,
     rules: [
-      [
-        "Feil svar",
-        "wrong",
-        "{player}: Ta en slurk av valgfri drikke eller fortell en vits.",
-      ],
+      ["Feil svar", "wrong", "{player}: Ta en slurk!"],
       [
         "Radiostemme",
         "wrong",
@@ -284,20 +416,22 @@ Lyd går raskere i vann enn i luft.|Sant`.split("\n"))
         "wrong",
         "{player}: Vis et dyr uten å lage lyd. Klarer gjengen å gjette hvilket?",
       ],
-      ["Felles fiasko", "all", "Ingen traff! Fellesskål med valgfri drikke."],
+      ["Felles fiasko", "all", "Ingen traff! Alle tar en slurk!"],
       ["Tregingen", "timeout", "{player}: Fortell en vits."],
-      ["Frikjent", "escape", "{player}: Hold en seierstale!"],
+      ["Rundevinner", "escape", "{player}: Hold en seierstale!"],
       ["Skammens tale", "final", "{player}: Takk for utmerkelsen!"],
       ["Vannpause", "round", "Vannpause for hele gjengen!"],
-    ].map(([name, event, text]) => ({
-      id: randomUUID(),
-      name,
-      event,
-      text,
-      drink: name === "Feil svar" || event === "all",
-      enabled: true,
-      display: "both",
-    })),
+    ]
+      .map(([name, event, text]) => ({
+        id: randomUUID(),
+        name,
+        event,
+        text,
+        drink: name === "Feil svar" || event === "all",
+        enabled: true,
+        display: "both",
+      }))
+      .concat(maxMission()),
     presets: [
       ["Standard", 5, 15],
       ["Hyttetur", 7, 20],
