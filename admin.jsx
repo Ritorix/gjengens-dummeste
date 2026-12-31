@@ -31,7 +31,7 @@ const events = {
   wrong: "Feil svar",
   timeout: "Tiden ute",
   all: "Alle tok feil",
-  escape: "Slapp unna",
+  escape: "Vant runden",
   round: "Mellom runder",
   final: "Tapte finalen",
 };

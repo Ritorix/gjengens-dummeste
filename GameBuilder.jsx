@@ -51,11 +51,8 @@ export default function GameBuilder({ initial, data, events, save, close }) {
   const { choices } = schedule(items, draft);
   const error = stageError(stages, choices);
   const time = estimate(items, draft, players);
-  const repeats = [...questionUsage(draft, players, choices)].filter(
-    ([slot, stats]) =>
-      stats.count > stats.available &&
-      (slot !== "quiz" ||
-        stages.some((row) => row.some((b) => b.slot === "quiz"))),
+  const repeats = [...questionUsage(draft, choices)].filter(
+    ([, stats]) => stats.count > stats.available,
   );
   const patch = (changes) => set({ ...draft, ...changes });
   const update = (fn) => {
@@ -270,8 +267,8 @@ export default function GameBuilder({ initial, data, events, save, close }) {
           <div className="stack stages">
             <small>
               Trykk + eller dra innhold inn i en runde. Tom svartid bruker
-              oppgavens egen tid eller spillets standard. Rundene gjentas til to
-              spillere er igjen.
+              oppgavens egen tid eller spillets standard. Alle spiller hver
+              runde én gang og deltar i finalen.
             </small>
             {stages.map((blocks, i) => (
               <React.Fragment key={i}>
@@ -476,8 +473,8 @@ export default function GameBuilder({ initial, data, events, save, close }) {
                   {players === 1 ? "spiller" : "spillere"}
                 </b>
                 <p>
-                  Enkelte spørsmål vil gjentas når vi teller med alle runder og
-                  finalen.
+                  Du har valgt flere spørsmål enn utvalget inneholder. I finalen
+                  hentes ubrukte spørsmål fra andre kategorier før noe gjentas.
                 </p>
                 {repeats.map(([slot, stats]) => (
                   <small className="repeat-warning" key={slot}>

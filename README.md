@@ -1,10 +1,10 @@
 # Gjengens Dummeste
 
-Hvem klarer å slippe unna finalen? I hver runde blir de beste spillerne **trygge**. De to siste må duellere, og taperen får tittelen _Gjengens Dummeste_.
+Alle samler poeng gjennom rundene og møtes i finalen. Der kårer dere **Gjengens Smarteste** og **Gjengens Dummeste**.
 
 **1–20 spillere · Én felles skjerm · Én mobil per spiller**
 
-Spiller du alene, spiller du alle rundene og finalen én gang og samler poeng. Solospill registreres ikke i taperhistorikken. Med to spillere går dere rett til finalen.
+Spiller du alene, samler du poeng gjennom hele spillet uten bonus eller utdelinger. Solospill registreres ikke i taperhistorikken.
 
 Dere spiller i nettleseren. Ingen trenger å laste ned en app eller opprette en konto. Én person er vert og styrer spillet. Verten kan også delta.
 
@@ -14,8 +14,6 @@ Dere spiller i nettleseren. Ingen trenger å laste ned en app eller opprette en 
 2. Velg kallenavn og figur. Trykk **Bli med** og sjekk at navnet ditt vises på TV-en.
 3. Svaralternativene stokkes én gang per spørsmål og vises i samme rekkefølge på TV-en og alle mobilene. Trykk på svaret på mobilen før tiden går ut. Svaret sendes med én gang.
 4. Se etter **Svar registrert!** Når fasiten på et quizspørsmål vises, kan du trykke **Kilde**.
-
-Har du blitt **trygg**? Da slipper du finalen. Du kan fortsatt spille for moro skyld, men du tar ikke poeng eller plasseringer fra dem som fortsatt konkurrerer.
 
 ## Skal du være vert?
 
@@ -46,7 +44,7 @@ Enkelte spørsmål og praktiske oppgaver har egen tidsfrist. Under **Beregn spil
 1. Gå til **Admin → Spilloppsett → Opprett spilloppsett**, eller dupliser et spill. Gi det et navn og velg standard svartid.
 2. Velg en runde under **Legg til i**. Trykk på kategorier, praktiske oppgaver eller enkeltspørsmål. Du kan søke på spørsmålet. For en kategori velger du hvor mange spørsmål som trekkes. Når alle spørsmålene er brukt, kan de komme igjen.
 3. Dra innholdet i riktig rekkefølge eller bruk pilene og **Flytt til**. Skriv inn antall sekunder for å overstyre svartiden. Et tomt felt bruker oppgavens egen tid eller spillets standard.
-4. Legg til eller dupliser runder og fyll ut finalen. Hver runde må ha 1–20 oppgaver. Spillet går til finalen når to spillere gjenstår. Trengs det flere runder, begynner spillet på første runde igjen.
+4. Legg til eller dupliser runder og fyll ut finalen. Hver runde må ha 1–20 oppgaver. Alle spiller hver runde én gang, uansett antall spillere.
 5. Velg **Straffer**, kryss av for ønskede oppgaver per hendelse og trykk **Lagre spilloppsett**. Vertene kan velge spillet på forsiden og i venterommet.
 
 Ved omspill og **Bytt spørsmål** erstattes håndplukkede spørsmål med nye spørsmål fra samme kategori hvis mulig, ellers fra hele quizbanken. **Gjenta spørsmål** beholder spørsmålet.
@@ -55,18 +53,17 @@ Ved omspill og **Bytt spørsmål** erstattes håndplukkede spørsmål med nye sp
 
 **Tilfeldig trekking** er på som standard for hver kategori. Slå det av for å bruke rekkefølgen i spørsmålsbanken. Rekkefølgen på kategorier, praktiske oppgaver og håndplukkede spørsmål ligger fast.
 
-Spillet holder oversikt over hvilke spørsmål som er vist, også i omspill og finale. Det sparer håndplukkede spørsmål til den valgte plassen så langt det er mulig. Når en kategori er tom, starter en ny trekning. Telleren ved kategorien viser hvor mange spørsmål du har valgt akkurat der. Et eget varsel under finalen tar med alle rundene ved valgt antall spillere, uten omspill.
+Spillet sparer håndplukkede spørsmål til den valgte plassen så langt det er mulig. I ordinære runder kan en tom kategori starte på nytt. I finalen og omspill trekker spillet først ubrukte spørsmål fra ønsket kategori, deretter fra hele den aktive quizbanken. Et brukt enkeltspørsmål byttes også ut. **Gjenta spørsmål** blir tilgjengelig for quiz i finalen først når hele banken er brukt. Praktiske oppgaver kan gjentas.
 
 **Unngå spørsmål fra forrige spill** er på som standard. Spillet prioriterer spørsmål som ikke var med i forrige fullførte spill på samme vertsskjerm, også ved fast rekkefølge. Dette gjelder både **Spill igjen** og nye rom i samme nettleser så lenge det forrige rommet er lagret. Er det for få nye spørsmål, brukes gamle om igjen. Å gjenta en oppgave fra vertskontrollene gir samme oppgave. **Bytt spørsmål** på en praktisk oppgave velger en annen oppgave, eller et quizspørsmål dersom ingen annen praktisk oppgave er tilgjengelig.
 
 ## Poeng, omspill og finale
 
-- **Vanlige spørsmål:** Riktig svar gir 1 poeng. Feil svar eller ingen svar gir 0. På «Nærmest vinner» får alle som konkurrerer og er like nær fasiten, poeng hvis ingen er nærmere. De som spiller for moro skyld får bare registrert riktig svar ved eksakt treff, uten konkurransepoeng.
-- **Etter hver runde:** Én eller flere av spillerne med flest poeng blir trygge. Resten starter neste runde med 0 poeng.
-- **Ved poenglikhet:** Hvis det er uavgjort om hvem som slipper unna, får de som står likt, ekstra spørsmål til det er avgjort. Når kategorien er brukt opp eller resten trengs senere, hentes spørsmål fra resten av spillutvalget. Fasiten vises straks alle i omspillet har svart. Andre får ingen tidsstraff for å stå over.
-- **Finalen:** De to siste starter på likt. Den med flest finalepoeng slipper unna. Den andre blir **Gjengens Dummeste**.
-
-**Eksempel:** Fire venner spiller. Kari får flest poeng i første runde og er trygg. I neste runde slipper Ola unna. Emil og Ida møtes i finalen. Ida vinner 4–3, så Emil får tittelen.
+- **Vanlige spørsmål:** Riktig svar gir 1 poeng. På «Nærmest vinner» får alle med det nærmeste svaret poeng.
+- **Etter hver runde:** Resultatlisten viser poeng i runden og sammenlagt. Den som har fått flest poeng i selve runden, deler ut tre slurker. Ved delt seier får hver vinner tre. Ingen deler ut hvis alle fikk null.
+- **Finalen:** Sammenlagtplasseringen gir 3, 2 eller 1 bonuspoeng for henholdsvis første-, andre- og tredjeplass. Resten starter på null. Ved delt førsteplass får begge tre bonuspoeng og neste spiller får ett. De tre siste oppgavene i finalen gir doble poeng. Stillingen er skjult til premieutdelingen.
+- **Omspill:** Ved delt førsteplass spiller bare de som leder, til én vinner. Omspill gir vanlige poeng.
+- **Premieutdeling:** Vinneren blir **Gjengens Smarteste** og får dele ut fem slurker. Alle med laveste finalepoengsum får tittelen **Gjengens Dummeste**.
 
 ## Praktiske oppgaver
 
@@ -78,7 +75,7 @@ Vil dere bare spille én type oppgave? Legg inn den samme oppgaven i runden og f
 
 Alle får se det samme tilfeldige mønsteret på mobilen i 5 sekunder. Når rutene slukker, har du 15 sekunder på å trykke på de samme rutene. Trykk igjen for å fjerne et valg. Trykk **Lås mønster** når du er klar.
 
-Du kan levere uansett hvor mange ruter du har valgt. Du får **1 poeng** hvis alle rutene stemmer. På TV-en ser dere det opprinnelige mønsteret når fasiten vises.
+Du kan levere uansett hvor mange ruter du har valgt. Bare helt riktige mønstre gir poeng. Raskeste riktige løsning gir like mange poeng som antall spillere, deretter ett mindre for hver plass. På TV-en ser dere det opprinnelige mønsteret når fasiten vises.
 
 ### Hanois tårn – raskest ferdig får flest poeng
 
@@ -109,7 +106,7 @@ Under **Straffer** i spillbyggeren kan du velge to typer utdeling:
 
 Velg mottakere på mobilen og trykk **Bekreft utdeling**. TV-en viser summene når alle har bekreftet, etter 15 sekunder eller når verten avslutter utdelingen. Bare bekreftede utdelinger teller. Utdeling er av i solospill.
 
-Spillet trekker blant valgte straffer for hver hendelse. Ingen kryss betyr ingen straff. Også trygge spillere kan få en oppgave. Hvis alle svarer feil, kan hele gjengen få én fellesstraff. Åpne og lagre eldre oppsett i spillbyggeren for å velge straffene selv.
+Spillet trekker blant valgte straffer for hver hendelse. Ingen kryss betyr ingen straff. Hvis alle svarer feil, kan hele gjengen få én fellesstraff. Åpne og lagre eldre oppsett i spillbyggeren for å velge straffene selv.
 
 ## Hvis noe går galt underveis
 

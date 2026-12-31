@@ -15,6 +15,9 @@ import {
   confirmTask,
   beginQuestion,
   share,
+  chooseFinal,
+  sharingView,
+  advanceTimedPhase,
   screenPrompts,
   ask,
 } from "../game.js";
@@ -47,7 +50,7 @@ test("practical tasks wait for each competitor and reset on repeat", () => {
     const g = { players: ["a", "b", "c"].map((id) => ({ id })) };
     start(g, seed(), { ...config, practical: true, packs: [pack] });
     const [a, b, c] = g.players;
-    c.safe = true;
+    g.tie = [a.id, b.id];
     const turn = g.turn;
     assert.throws(() => confirmTask(g, c, turn));
     confirmTask(g, a, turn);
@@ -79,7 +82,6 @@ test("random category draws cycle without repeats and keep a fixed finale reserv
   };
   const stats = questionUsage(
     settings,
-    1,
     schedule(bank.questions, settings).choices,
   );
   assert.equal(stats.get(category.slot).count, 7);
@@ -159,27 +161,31 @@ test("ordered seven-question finals avoid the last game on the same TV", () => {
       lastGame: { ids },
     };
     start(g, bank, settings);
-    while (g.phase !== "done") {
-      assert(g.final && g.number <= 7);
+    for (let i = 0; i < 14; i++) {
+      assert.equal(g.final, i >= 7);
+      assert(g.number <= 7);
       submit(g, g.players[0], g.turn, g.q.answer);
       reveal(g, () => true);
       next(g);
+      if (g.phase === "round") next(g);
+      if (g.phase === "prepare") advanceTimedPhase(g);
     }
+    assert.equal(g.phase, "podium");
     return g.drawCounts.map(([id]) => id);
   }
   const first = play([]);
   assert.deepEqual(
     first,
-    bank.questions.slice(0, 7).map((q) => q.id),
+    bank.questions.slice(0, 14).map((q) => q.id),
   );
   assert.deepEqual(
     play(first),
-    bank.questions.slice(7, 14).map((q) => q.id),
+    bank.questions.slice(14, 28).map((q) => q.id),
   );
   settings.avoidPrevious = false;
   assert.deepEqual(play(first), first);
 });
-test("tiebreakers use fresh questions without consuming the reserved finale", () => {
+test("finale and tiebreakers use the entire bank before repeating", () => {
   const bank = seed();
   const category = bank.questions[0].category;
   const reserved = bank.questions[5];
@@ -191,18 +197,24 @@ test("tiebreakers use fresh questions without consuming the reserved finale", ()
       [{ slot: "q:" + reserved.id, count: 1 }],
     ],
   });
-  const seen = new Set();
-  for (let i = 0; i < 10; i++) {
-    assert.equal(g.q.category === category, i < 5);
+  const seen = new Set([g.q.id]);
+  reveal(g, () => true);
+  next(g);
+  next(g);
+  advanceTimedPhase(g);
+  assert.equal(g.q.id, reserved.id);
+  for (let i = 1; i < 160; i++) {
     assert(!seen.has(g.q.id));
-    assert.notEqual(g.q.id, reserved.id);
     seen.add(g.q.id);
-    if (i === 9) submit(g, g.players[0], g.turn, g.q.answer);
+    if (i < 159) assert.throws(() => ask(g, true), /ubrukte/);
     reveal(g, () => true);
     next(g);
   }
+  assert(seen.has(g.q.id));
+  submit(g, g.players[0], g.turn, g.q.answer);
+  reveal(g, () => true);
   next(g);
-  assert.equal(g.q.id, reserved.id);
+  assert.equal(g.phase, "podium");
 });
 test("swapping Hanoi changes the task but leaves the next fixed Hanoi intact", () => {
   const bank = seed();
@@ -286,7 +298,7 @@ test("solo plays each round and final once without elimination or a loser", () =
     assert.equal(g.loser, undefined);
   }
 });
-test("no players cannot start and two go straight to the final", () => {
+test("no players cannot start and two play a full round before the final", () => {
   const bank = seed();
   assert.throws(() => start({ players: [] }, bank, config), /Minst én/);
   const g = {
@@ -296,14 +308,24 @@ test("no players cannot start and two go straight to the final", () => {
     ],
   };
   start(g, bank, config);
-  assert.equal(g.final, true);
-  assert.equal(estimate(catalog(bank.questions), config, 2).rounds, 0);
+  assert.equal(g.final, false);
+  assert.equal(estimate(catalog(bank.questions), config, 2).rounds, 1);
+  reveal(g, () => true);
+  next(g);
+  next(g);
+  assert.equal(g.phase, "prepare");
+  advanceTimedPhase(g);
   submit(g, g.players[0], g.turn, g.q.answer);
   reveal(g, () => true);
   next(g);
+  assert.equal(g.place, 2);
+  advanceTimedPhase(g);
+  advanceTimedPhase(g);
   assert.equal(g.loser, "Bo");
+  assert.deepEqual(g.winners, ["a"]);
+  assert.equal(g.sharing.amount, 5);
 });
-test("custom rounds cycle, reset scores and use a separate timed finale", () => {
+test("custom rounds play once, accumulate points and use a separate timed finale", () => {
   const bank = seed();
   const game = {
     players: ["a", "b", "c", "d", "e"].map((id) => ({ id, name: id })),
@@ -321,17 +343,12 @@ test("custom rounds cycle, reset scores and use a separate timed finale", () => 
   };
   start(game, bank, settings);
   const answer = () => {
-    submit(
-      game,
-      game.players.find((p) => !p.safe),
-      game.turn,
-      game.q.answer,
-    );
+    submit(game, game.players[0], game.turn, game.q.answer);
     reveal(game, () => true);
     assert.deepEqual(game.prompts, []);
     next(game);
   };
-  for (let round = 1; round <= 3; round++) {
+  for (let round = 1; round <= 2; round++) {
     if (round === 2) assert.equal(game.q.id, second.id);
     else {
       assert.equal(game.duration, 19000);
@@ -341,15 +358,26 @@ test("custom rounds cycle, reset scores and use a separate timed finale", () => 
     }
     answer();
     assert.equal(game.phase, "round");
+    assert.equal(game.players[0].score, round + 1);
+    assert.deepEqual(game.sharing.givers, ["a"]);
+    assert.equal(game.sharing.amount, 3);
     assert.deepEqual(game.prompts, []);
     next(game);
   }
   assert.equal(game.final, true);
+  assert.equal(game.phase, "prepare");
+  assert.deepEqual(
+    game.players.map((p) => p.score),
+    [3, 2, 2, 2, 2],
+  );
+  chooseFinal(game, game.players[0], game.turn, "bonus");
   assert.equal(game.q.id, exact.id);
   assert.equal(game.duration, 42000);
   answer();
+  assert.equal(game.players[0].score, 5);
+  while (game.phase === "podium") advanceTimedPhase(game);
   assert.equal(game.phase, "done");
-  assert.equal(game.loser, "e");
+  assert.equal(game.loser, "b, c, d og e");
 });
 test("a preset restricts penalties, validates references and times practical tasks", () => {
   const bank = seed();
@@ -378,7 +406,7 @@ test("a preset restricts penalties, validates references and times practical tas
     /mangler/,
   );
 });
-test("safe players need an exact answer in nearest wins, even when finalists time out", () => {
+test("nearest wins still awards points to a former round winner in the finale", () => {
   for (const exact of [false, true]) {
     const g = { players: ["a", "b", "c"].map((id) => ({ id, name: id })) };
     start(g, seed(), { ...config, categories: ["Nærmest vinner"] });
@@ -387,7 +415,8 @@ test("safe players need an exact answer in nearest wins, even when finalists tim
     reveal(g, () => true);
     next(g);
     next(g);
-    assert(g.final && p.safe);
+    advanceTimedPhase(g);
+    assert(g.final);
     submit(
       g,
       p,
@@ -395,9 +424,9 @@ test("safe players need an exact answer in nearest wins, even when finalists tim
       exact ? g.q.answer : g.q.options.find((x) => x !== g.q.answer),
     );
     reveal(g, () => true);
-    assert.deepEqual(g.correct, exact ? ["a"] : []);
-    assert.equal(p.total, exact ? 2 : 1);
-    assert.equal(p.score, 0);
+    assert.deepEqual(g.correct, ["a"]);
+    assert.equal(p.total, 2);
+    assert.equal(p.score, 5);
   }
 });
 test("default clock options migrate once without overwriting custom choices", () => {
@@ -425,8 +454,15 @@ test("a tie after a hand-picked question draws a fresh question from its categor
   start(game, bank, { ...config, ruleIds: [], stages: [[block], [block]] });
   reveal(game, () => true);
   next(game);
+  next(game);
+  advanceTimedPhase(game);
+  assert.notEqual(game.q.id, q.id);
+  const second = game.q.id;
+  reveal(game, () => true);
+  next(game);
   assert.ok(game.tie);
   assert.notEqual(game.q.id, q.id);
+  assert.notEqual(game.q.id, second);
   assert.equal(game.q.category, q.category);
 });
 test("only quiz questions require a valid source", () => {
@@ -456,9 +492,9 @@ test("category filters, ordered tasks and a separate finale drive both play and 
     roundOrder: ["cat:" + category, "id:" + grid.id, "quiz"],
     finalOrder: ["id:" + hanoi.id],
   };
-  assert.deepEqual(estimate(items, setup, 3), { rounds: 1, minutes: 4 });
-  assert(estimate(items, setup, 8).minutes > 4);
-  assert(estimate(items, { ...setup, practical: false }, 3).minutes < 4);
+  assert.deepEqual(estimate(items, setup, 3), { rounds: 1, minutes: 5 });
+  assert.equal(estimate(items, setup, 8).minutes, 5);
+  assert(estimate(items, { ...setup, practical: false }, 3).minutes < 5);
   const g = { players: ["a", "b", "c"].map((id) => ({ id, name: id })) };
   start(g, bank, setup);
   assert.equal(g.q.category, category);
@@ -475,6 +511,7 @@ test("category filters, ordered tasks and a separate finale drive both play and 
   next(g);
   next(g);
   assert(g.final);
+  advanceTimedPhase(g);
   assert.equal(g.q.id, hanoi.id);
 });
 test("Hanoi: legal solutions, invalid moves and scoring", () => {
@@ -506,11 +543,11 @@ test("Hanoi places survive retries and pauses, and repeat cancels exact points",
     validate(q);
     start(g, bank, { ...config, practical: true, packs: [q.pack] });
     const [a, b, c, d, e, f] = g.players;
-    f.safe = true;
+    g.tie = [a, b, c, d, e].map((p) => p.id);
     readyAll(g);
     const finish = (p, ms) =>
       submit(g, p, g.turn, shortest(3), g.deadline - g.duration + ms);
-    finish(f, 1000);
+    assert.throws(() => finish(f, 1000));
     finish(d, 2000);
     finish(d, 2300);
     g.deadline += 6000;
@@ -536,11 +573,66 @@ test("Hanoi places survive retries and pauses, and repeat cancels exact points",
     assert.deepEqual(g.finishes, []);
   }
 });
-test("escape, tiebreaker and finale; escaped players can keep answering", () => {
+test("the leader alone can trade the bonus, with a safe default on both timeouts", () => {
+  for (const action of ["timeout", "incomplete", "bonus", "chaos"]) {
+    const g = { players: ["a", "b", "c", "d"].map((id) => ({ id, name: id })) };
+    start(g, seed(), { ...config, count: 3, final: 5 });
+    for (let i = 3; i >= 1; i--) {
+      for (const p of g.players.slice(0, i)) submit(g, p, g.turn, g.q.answer);
+      reveal(g, () => true);
+      next(g);
+    }
+    next(g);
+    assert.equal(g.phase, "prepare");
+    const [a, b] = g.players;
+    const { turn } = g;
+    assert.equal(g.leader, "a");
+    assert.deepEqual(
+      g.players.map((p) => p.score),
+      [3, 2, 1, 0],
+    );
+    assert.throws(() => chooseFinal(g, b, turn, "chaos"));
+    assert.throws(() => chooseFinal(g, a, turn, "chaos", g.deadline));
+    assert.throws(() => chooseFinal(g, a, "old", "chaos"));
+    if (action === "timeout") advanceTimedPhase(g);
+    else if (action === "bonus") chooseFinal(g, a, turn, action);
+    else {
+      chooseFinal(g, a, turn, "chaos");
+      assert.equal(sharingView(g, b), undefined);
+      assert.equal(sharingView(g, a).amount, 10);
+      assert.throws(() => share(g, a, turn, ["b"]));
+      assert.throws(() => share(g, a, turn, Array(10).fill("a")));
+      if (action === "incomplete") advanceTimedPhase(g);
+      else {
+        share(g, a, turn, [...Array(7).fill("b"), "c", "c", "c"]);
+        assert.deepEqual(sharingView(g), { totals: { b: 7, c: 3 } });
+        next(g);
+      }
+    }
+    assert.equal(g.phase, "question");
+    assert.equal(a.score, action === "chaos" ? 0 : 3);
+    assert.equal(g.sharing, null);
+    assert.throws(() => chooseFinal(g, a, turn, "chaos"));
+    for (let i = 1; i <= 5; i++) {
+      assert.equal(g.double, i > 2);
+      submit(g, b, g.turn, g.q.answer);
+      reveal(g, () => true);
+      next(g);
+    }
+    assert.equal(b.score, 10);
+    assert.equal(g.phase, "podium");
+    while (g.phase === "podium") advanceTimedPhase(g);
+    assert.deepEqual(g.winners, ["b"]);
+    share(g, b, g.turn, Array(5).fill("c"));
+    assert.equal(g.sharing.deadline, null);
+  }
+});
+test("only finalists tied for first play sudden death", () => {
   const g = { players: ["a", "b", "c"].map((name) => ({ name, id: name })) };
   start(g, seed(), config);
-  for (const winners of ["ab", "a", "ab"]) {
-    for (const p of g.players)
+  for (const winners of ["ab", "ab", "a"]) {
+    if (g.tie) assert.throws(() => submit(g, g.players[2], g.turn, g.q.answer));
+    for (const p of playing(g))
       submit(
         g,
         p,
@@ -551,9 +643,13 @@ test("escape, tiebreaker and finale; escaped players can keep answering", () => 
       );
     reveal(g, () => true);
     next(g);
-    if (winners === "ab" && !g.final) assert.deepEqual(g.tie, ["a", "b"]);
-    if (g.phase === "round") next(g);
+    if (winners === "ab" && g.final) assert.deepEqual(g.tie, ["a", "b"]);
+    if (g.phase === "round") {
+      next(g);
+      advanceTimedPhase(g);
+    }
   }
+  while (g.phase === "podium") advanceTimedPhase(g);
   assert.equal(g.loser, "c");
   assert.equal(g.players[0].total, 3);
 });
@@ -588,7 +684,7 @@ test("random grid is shared, repeatable and scored only after preview", () => {
     assert.notEqual(g.q.answer, answer);
   }
 });
-test("a group challenge never blocks the next challenge, even after escape", () => {
+test("a group challenge never blocks the next challenge", () => {
   const g = {
     players: ["a", "b", "c"].map((id) => ({ id, name: id, skip: true })),
   };
@@ -602,7 +698,6 @@ test("a group challenge never blocks the next challenge, even after escape", () 
   assert.equal(g.prompts.length, 1);
   assert.equal(g.prompts[0].id, undefined);
   ask(g);
-  g.players[0].safe = true;
   for (const p of g.players)
     submit(g, p, g.turn, p.id === "b" ? g.q.answer : wrong());
   reveal(g, () => true);
@@ -656,11 +751,14 @@ test("only the fastest correct competitor distributes three, even when all solve
     const g = { players: ["a", "b", "c"].map((id) => ({ id })) };
     const [a, b, c] = g.players;
     start(g, seed(), { ...config, practical: true, packs: [pack] });
-    c.safe = true;
     readyAll(g);
     if (g.phase === "preview") hideGrid(g);
-    for (const p of [c, b, a]) submit(g, p, g.turn, g.q.answer);
+    for (const p of [b, c, a]) submit(g, p, g.turn, g.q.answer);
     reveal(g, () => true);
+    assert.deepEqual(
+      g.players.map((p) => p.score),
+      [1, 3, 2],
+    );
     assert.deepEqual(g.sharing.givers, ["b"]);
     assert.equal(g.sharing.amount, 3);
     assert.throws(() => share(g, a, g.turn, ["c", "c", "c"]));
@@ -967,6 +1065,37 @@ test(
         value: i === 2 ? "1" : "12",
       });
     await host.send("next", room.code, { rev: (await watch()).rev });
+    const round = await watch();
+    assert.equal(round.phase, "round");
+    assert.equal(round.sharing.amount, 3);
+    await host.send("finishSharing", room.code, { rev: round.rev });
+    await host.send("next", room.code, { rev: (await watch()).rev });
+    const waiting = await watch();
+    assert.equal(waiting.phase, "prepare");
+    assert(!waiting.decision && !waiting.choice && !waiting.deadline);
+    const views = await Promise.all(
+      trio.map((c) => c.send("watch", room.code)),
+    );
+    assert.equal(views.filter((s) => s.decision).length, 1);
+    assert(!views[2].decision);
+    const owner = trio[views.findIndex((s) => s.decision)];
+    for (const s of [waiting, ...views]) {
+      assert(!s.leader && !s.winners && !s.sharing);
+      assert(
+        s.players.every(
+          (p) => p.score == null && p.bonus == null && p.total == null,
+        ),
+      );
+    }
+    await owner.send("chooseFinal", room.code, {
+      turn: waiting.turn,
+      choice: "bonus",
+    });
+    const finalQuestion = await watch();
+    assert(finalQuestion.final && finalQuestion.double);
+    assert(!finalQuestion.choice && !finalQuestion.winners);
+    await host.send("reveal", room.code, { rev: finalQuestion.rev });
+    await host.send("next", room.code, { rev: (await watch()).rev });
     const tie = await watch();
     assert.equal(tie.tie.length, 2);
     const correct = content.questions.find((q) => q.text === tie.q.text).answer;
@@ -979,6 +1108,43 @@ test(
     const shown = await watch();
     assert.equal(shown.phase, "reveal");
     assert(!shown.prompts.some((p) => p.id === shown.players[2].id));
+    assert(shown.players.every((p) => p.score == null));
+
+    // A fresh game with an anonymous distribution. No other client gets giver IDs.
+    await host.send("reset", room.code, { rev: shown.rev });
+    await host.send("start", room.code, {
+      config: fixed,
+      rev: (await watch()).rev,
+    });
+    await host.send("reveal", room.code, { rev: (await watch()).rev });
+    for (let i = 0; i < 2; i++)
+      await host.send("next", room.code, { rev: (await watch()).rev });
+    const choices = await Promise.all(
+      trio.map((c) => c.send("watch", room.code)),
+    );
+    const index = choices.findIndex((s) => s.decision);
+    const secret = trio[index];
+    const receiver = choices[(index + 1) % 3].me;
+    const turn = choices[index].turn;
+    await secret.send("chooseFinal", room.code, { turn, choice: "chaos" });
+    assert.equal((await secret.send("watch", room.code)).sharing.amount, 10);
+    assert(!(await watch()).sharing);
+    assert(!(await trio[(index + 1) % 3].send("watch", room.code)).sharing);
+    await secret.send("share", room.code, {
+      turn,
+      recipients: Array(10).fill(receiver),
+    });
+    const chaos = await watch();
+    assert.deepEqual(chaos.sharing, { totals: { [receiver]: 10 } });
+    assert(!chaos.choice && !chaos.leader && !chaos.winners);
+    await host.send("next", room.code, { rev: chaos.rev });
+    const hidden = await watch();
+    assert(
+      !hidden.sharing &&
+        !hidden.choice &&
+        hidden.players.every((p) => p.score == null),
+    );
+    await host.send("reset", room.code, { rev: hidden.rev });
 
     // Finish a short game, restart the server, then replay on the same TV.
     const single = await host.send("create");
@@ -1077,9 +1243,7 @@ test(
     await builder.getByRole("button", { name: /^Norge rundt/ }).click();
     const counter = builder.locator(".draw-settings small").first();
     assert.equal(await counter.innerText(), "5 av 5 spørsmål valgt");
-    await builder
-      .getByText("Lurespørsmål: 10 spørsmål totalt, 5 tilgjengelig.")
-      .waitFor();
+    assert.equal(await builder.locator(".repeat-warning").count(), 0);
     await builder.getByLabel("Beregn spilletid for").selectOption("3");
     assert.equal(await counter.innerText(), "5 av 5 spørsmål valgt");
     assert.equal(await builder.locator(".repeat-warning").count(), 0);
@@ -1096,7 +1260,7 @@ test(
     await random.uncheck();
     await cards.last().getByLabel("Antall").fill("20");
     await builder
-      .getByText(/Enkelte spørsmål vil gjentas/)
+      .getByText(/Du har valgt flere spørsmål/)
       .first()
       .waitFor();
     await cards.last().getByLabel("Antall").fill("1");
@@ -1212,10 +1376,50 @@ test(
       const source = p.getByRole("link", { name: "Kilde", exact: true });
       assert.match(await source.getAttribute("href"), /^https?:\/\//);
     }
-    await tv.getByText("Vertskontroller").click();
-    await tv.getByText("Tilbake til lobby").click({ trial: true });
-    tv.once("dialog", (d) => d.accept());
-    await tv.getByText("Tilbake til lobby").click();
+    const proceed = () =>
+      tv.getByRole("button", { name: "Fortsett", exact: true }).click();
+    await proceed();
+    await tv.getByText("Sammenlagt", { exact: true }).waitFor();
+    await tv.getByText("Avslutt utdeling").click();
+    await proceed();
+    await tv.getByText("Gjør dere klare for finalen!").waitFor();
+    await Promise.all(
+      phones.map((p) =>
+        p.getByText(/En hemmelig fordel|Gjør dere klare/).waitFor(),
+      ),
+    );
+    const privatePhones = [];
+    for (const p of phones)
+      if (await p.getByText(/En hemmelig fordel/).isVisible())
+        privatePhones.push(p);
+    assert.equal(privatePhones.length, 1);
+    const leader = privatePhones[0];
+    await leader.getByText(/Kaos · Del ut/).click();
+    await leader.reload();
+    for (let i = 0; i < 10; i++)
+      await leader.getByLabel("Gi én til Kari").click();
+    await leader.getByText("Bekreft utdeling").click();
+    await tv.getByText(/Noen har valgt kaos/).waitFor();
+    await phones[2].getByText("Du fikk 10 slurker").waitFor();
+    assert.equal(await phones[2].getByText(/^Fra /).count(), 0);
+    await proceed();
+    await tv.getByText(/Doble poeng/).waitFor();
+    const finalText = await tv.locator(".question").innerText();
+    const finalQ = seed().questions.find((q) => finalText.includes(q.text));
+    assert(finalQ && finalQ.text !== question.text);
+    const otherLeader = phones.slice(0, 2).find((p) => p !== leader);
+    await otherLeader
+      .locator(".choices button")
+      .filter({ hasText: finalQ.answer })
+      .click();
+    await otherLeader.getByText("Svar registrert!").waitFor();
+    await tv.getByText("Vis svar").click();
+    await proceed();
+    await tv.getByText("Sluttresultat").waitFor();
+    await tv.getByText(/valgte kaos og delte ut/).waitFor();
+    await tv.getByText(/Gjengens Smarteste deler ut 5/).waitFor();
+    await tv.getByText("Avslutt utdeling").click();
+    await tv.getByText("Spill igjen", { exact: true }).click();
     await tv.getByText(/Spilloppsett ·/).click();
     await tv
       .getByLabel("Velg spilloppsett")

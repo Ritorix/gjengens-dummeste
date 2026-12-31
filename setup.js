@@ -1,8 +1,6 @@
 // Shared by the browser and the server. No answers are needed to plan a game.
 export const isTask = (q) => q.type === "hanoi" || q.type === "grid";
-export const escapeCount = (n) =>
-  n === 1 ? 0 : n === 2 ? 1 : Math.min(n - 2, Math.max(1, Math.floor(n / 4)));
-export const soloRounds = (config) => (config.stages?.length ?? 2) - 1;
+export const roundCount = (config) => (config.stages?.length ?? 2) - 1;
 export const selected = (ids, id) => !ids?.length || ids.includes(id);
 export const taskName = (q) =>
   q.type === "grid"
@@ -74,28 +72,7 @@ export function schedule(items, config) {
   };
 }
 
-// The last stage is always the finale. Earlier stages cycle until two remain.
-export function stageFor(config, round, final) {
-  const stages = config.stages;
-  return final ? stages.at(-1) : stages[(round - 1) % (stages.length - 1)];
-}
-
-export function roundCount(config, players) {
-  if (players === 1) return soloRounds(config);
-  let rounds = 0;
-  for (let n = players; n > 2; n -= escapeCount(n)) rounds++;
-  return rounds;
-}
-
-// Only reserve questions in rounds this group will actually play.
-export function plannedStages(config, players) {
-  const rounds = roundCount(config, players);
-  return Array.from({ length: rounds + 1 }, (_, i) =>
-    stageFor(config, i + 1, i === rounds),
-  );
-}
-
-export function questionUsage(config, players, choices) {
+export function questionUsage(config, choices) {
   const usage = new Map();
   function add(slot, count) {
     const choice = choices.get(slot);
@@ -109,7 +86,7 @@ export function questionUsage(config, players, choices) {
     usage.get(slot).count += count;
   }
   let total = 0;
-  for (const block of plannedStages(config, players).flat()) {
+  for (const block of config.stages.flat()) {
     if (block.slot === "task" || block.slot.startsWith("id:")) continue;
     total += block.count;
     if (block.slot.startsWith("cat:")) add(block.slot, block.count);
@@ -164,13 +141,14 @@ export function estimate(items, config, players) {
   };
   const duration = (slots) =>
     slots.reduce((total, s) => total + seconds(s), 20);
-  const rounds = roundCount(config, players);
+  const rounds = roundCount(config);
+  const breaks = players > 1 ? 15 * rounds + 40 : 0;
   if (config.stages) {
     if (stageError(config.stages, plan.choices)) return null;
-    let sum = 0;
-    for (let i = 1; i <= rounds + 1; i++) {
+    let sum = breaks;
+    for (const stage of config.stages) {
       sum += 20;
-      for (const block of stageFor(config, i, i > rounds)) {
+      for (const block of stage) {
         sum += block.count * seconds(block.slot, block.seconds);
       }
     }
@@ -179,7 +157,7 @@ export function estimate(items, config, players) {
   return {
     rounds,
     minutes: Math.ceil(
-      (rounds * duration(plan.round) + duration(plan.final)) / 60,
+      (breaks + duration(plan.round) + duration(plan.final)) / 60,
     ),
   };
 }

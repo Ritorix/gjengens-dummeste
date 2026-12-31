@@ -406,7 +406,7 @@ Lyd går raskere i vann enn i luft.|Sant`.split("\n"))
       ],
       ["Felles fiasko", "all", "Ingen traff! Alle tar en slurk!"],
       ["Tregingen", "timeout", "{player}: Fortell en vits."],
-      ["Frikjent", "escape", "{player}: Hold en seierstale!"],
+      ["Rundevinner", "escape", "{player}: Hold en seierstale!"],
       ["Skammens tale", "final", "{player}: Takk for utmerkelsen!"],
       ["Vannpause", "round", "Vannpause for hele gjengen!"],
     ].map(([name, event, text]) => ({

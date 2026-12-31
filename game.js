@@ -1,15 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { replay, shortest } from "./hanoi.js";
 
-import {
-  schedule,
-  isTask,
-  escapeCount,
-  stageError,
-  stageFor,
-  soloRounds,
-  plannedStages,
-} from "./setup.js";
+import { schedule, isTask, roundCount, stageError } from "./setup.js";
 
 export class ValidationError extends Error {}
 export function check(ok, msg = "Ugyldig valg") {
@@ -23,9 +15,8 @@ export function shuffle(items) {
   }
   return result;
 }
-export const active = (g) => g.players.filter((p) => !p.safe);
 export const playing = (g) =>
-  active(g).filter((p) => !g.tie || g.tie.includes(p.id));
+  g.players.filter((p) => !g.tie || g.tie.includes(p.id));
 export const answered = (g, p) => Object.hasOwn(g.answers, p.id);
 
 const normalize = (s) => s.trim().toLowerCase().normalize();
@@ -180,6 +171,11 @@ export function start(g, content, options) {
   g.config = options;
   // Keep the original order for blocks where random drawing is disabled.
   g.deck = quiz;
+  // Older presets can restrict the deck by pack or category.
+  const selected = new Set(quiz.map((q) => q.id));
+  g.reserve = content.questions.filter(
+    (q) => q.enabled && !isTask(q) && !selected.has(q.id),
+  );
   g.drawCounts = [];
   g.previousIds =
     options.avoidPrevious === false ? [] : (g.lastGame?.ids ?? []);
@@ -191,7 +187,7 @@ export function start(g, content, options) {
         : !options.social || !r.drink),
   );
   g.players.forEach((p) => {
-    p.safe = false;
+    p.score = 0;
     p.total = 0;
   });
   g.round = 0;
@@ -202,15 +198,34 @@ function newRound(g) {
   g.number = 0;
   g.tie = null;
   g.winners = [];
-  if (!g.solo || g.round === 1) g.players.forEach((p) => (p.score = 0));
-  const n = active(g).length;
-  g.final = g.solo ? g.round > soloRounds(g.config) : n === 2;
+  g.sharing = null;
+  g.prompts = [];
+  g.final = g.round > roundCount(g.config);
   if (g.config.stages) {
-    g.sequence = stageFor(g.config, g.round, g.final).flatMap((b) =>
-      Array(b.count).fill(b),
-    );
+    const stage = g.final
+      ? g.config.stages.at(-1)
+      : g.config.stages[g.round - 1];
+    g.sequence = stage.flatMap((b) => Array(b.count).fill(b));
   }
-  g.slots = escapeCount(n);
+  for (const p of g.players) p.beforeRound = p.score;
+  if (g.final && !g.solo) {
+    for (const p of g.players) {
+      p.qualifying = p.beforeRound;
+      const ahead = g.players.filter(
+        (x) => x.beforeRound > p.beforeRound,
+      ).length;
+      p.bonus = Math.max(0, 3 - ahead);
+      p.score = p.bonus;
+    }
+    if (!g.config.social) {
+      const leaders = g.players.filter((p) => p.bonus === 3);
+      g.leader = leaders[randomInt(leaders.length)].id;
+      g.phase = "prepare";
+      g.turn = randomUUID();
+      g.deadline = Date.now() + 20000;
+      return;
+    }
+  }
   ask(g);
 }
 
@@ -220,7 +235,7 @@ function reservations(g) {
   const fixed = new Set(),
     needed = new Map();
   if (g.config.stages) {
-    const stages = plannedStages(g.config, g.players.length);
+    const stages = g.config.stages;
     for (let i = g.round - 1; i < stages.length; i++) {
       let skip = i === g.round - 1 ? g.number : 0;
       for (const { slot, count } of stages[i]) {
@@ -242,6 +257,11 @@ function drawQuestion(g, slot, random, exclude) {
   // JSON-safe counters, in last-seen order, survive disconnects and restarts.
   const counts = new Map(g.drawCounts);
   let question;
+  // In the finale an unused question takes precedence over a fixed selection.
+  if (g.final && slot.startsWith("q:") && counts.has(slot.slice(2))) {
+    const fixed = g.deck.find((q) => q.id === slot.slice(2));
+    slot = fixed ? "cat:" + fixed.category : "quiz";
+  }
   if (slot.startsWith("q:")) {
     question = g.deck.find((q) => q.id === slot.slice(2));
   } else {
@@ -256,7 +276,13 @@ function drawQuestion(g, slot, random, exclude) {
           (q) =>
             q.category === category && !counts.has(q.id) && !fixed.has(q.id),
         ).length <= (needed.get(category) ?? 0));
-    const pool = any ? g.deck : g.deck.filter((q) => q.category === category);
+    let pool = any ? g.deck : g.deck.filter((q) => q.category === category);
+    if (g.final) {
+      const unused = (q) => !counts.has(q.id);
+      if (!pool.some(unused)) pool = g.deck;
+      if (!pool.some(unused)) pool = [...g.deck, ...(g.reserve ?? [])];
+      if (pool.some(unused)) pool = pool.filter(unused);
+    }
     check(pool.length, "Oppgaven finnes ikke lenger.");
     const free = new Map();
     for (const q of pool) {
@@ -293,7 +319,20 @@ function drawQuestion(g, slot, random, exclude) {
   return question;
 }
 
+function lengthOfRound(g) {
+  return g.sequence?.length ?? (g.final ? g.config.final : g.config.count);
+}
+
+export function canRepeat(g) {
+  return (
+    !g.final ||
+    isTask(g.q) ||
+    (g.drawCounts?.length ?? 0) >= g.deck.length + (g.reserve?.length ?? 0)
+  );
+}
+
 export function ask(g, repeat = false, replace = false) {
+  if (repeat) check(canRepeat(g), "Det finnes fortsatt ubrukte spørsmål.");
   if (!repeat) {
     g.number++;
     // Older saved games have the original deck and no explicit slot order.
@@ -306,8 +345,10 @@ export function ask(g, repeat = false, replace = false) {
         g.number === (g.final ? g.config.final : g.config.count))
         ? "task"
         : "quiz";
-    const block = g.sequence?.[(g.number - 1) % g.sequence.length];
+    const block = g.sequence?.[g.number - 1];
     let slot = block?.slot ?? order?.[g.number - 1] ?? fallback;
+    if (g.tie && (g.deck.length || g.reserve?.length))
+      slot = isTask(g.q) ? "quiz" : "cat:" + g.q.category;
     // A swap or tiebreaker replaces only this turn, never the saved block.
     if ((g.tie || replace) && slot.startsWith("q:")) {
       const category = g.deck.find((q) => q.id === slot.slice(2))?.category;
@@ -363,8 +404,8 @@ export function ask(g, repeat = false, replace = false) {
     }
   }
   g.ready = [];
+  g.double = g.final && !g.solo && !g.tie && g.number > lengthOfRound(g) - 3;
   g.sharing = null;
-  g.taskWinner = null;
   if (!isTask(g.q)) g.q.options = shuffle(g.q.options);
   g.turn = randomUUID();
   g.answers = {};
@@ -403,6 +444,10 @@ export function hideGrid(g) {
 }
 export function submit(g, p, turn, value, receivedAt = Date.now()) {
   check(turn === g.turn, "Spørsmålet er avsluttet.");
+  check(
+    !g.tie || g.tie.includes(p.id),
+    "Bare de som står likt deltar i omspillet.",
+  );
   if (answered(g, p)) return;
   check(
     g.phase === "question" && g.paused == null && g.deadline > receivedAt,
@@ -421,9 +466,7 @@ export function submit(g, p, turn, value, receivedAt = Date.now()) {
     );
   if (q.type === "choice" || q.type === "closest")
     check(q.options.includes(value), "Velg et av svaralternativene.");
-  if (q.type === "grid" && value === q.answer && playing(g).includes(p))
-    g.taskWinner ??= p.id;
-  if (q.type === "hanoi" && playing(g).includes(p)) {
+  if (q.type === "hanoi" || (q.type === "grid" && value === q.answer)) {
     // The order of accepted submissions is authoritative, even within one millisecond.
     const finishes = (g.finishes ??= []);
     const rank = finishes.length + 1;
@@ -437,13 +480,13 @@ export function submit(g, p, turn, value, receivedAt = Date.now()) {
         (table.at(-1) ?? playing(g).length + 1) - (rank - table.length),
       );
     const ms = Math.max(0, g.duration - (g.deadline - receivedAt));
-    finishes.push({ id: p.id, rank, points, ms });
+    finishes.push({ id: p.id, rank, points: points * (g.double ? 2 : 1), ms });
   }
   g.answers[p.id] = value;
 }
 export function award(g, p) {
   if (!playing(g).includes(p) || !g.correct.includes(p.id)) return 0;
-  return g.finishes?.find((f) => f.id === p.id)?.points ?? 1;
+  return g.finishes?.find((f) => f.id === p.id)?.points ?? (g.double ? 2 : 1);
 }
 export function undoReveal(g) {
   for (const p of g.players)
@@ -525,13 +568,13 @@ export function screenPrompts(g) {
 }
 
 function startSharing(g) {
-  if (g.solo) return;
+  if (g.solo || g.tie) return;
   const task = isTask(g.q);
   const enabled = task ? g.config.shareTask : g.config.shareAllCorrect;
   if (!(enabled ?? !g.config.social)) return;
   let givers;
   if (task) {
-    const winner = g.q.type === "hanoi" ? g.finishes[0]?.id : g.taskWinner;
+    const winner = g.finishes[0]?.id;
     if (!winner) return;
     givers = [winner];
   } else {
@@ -539,9 +582,13 @@ function startSharing(g) {
     if (!g.players.every((p) => g.answers[p.id] === g.q.answer)) return;
     givers = g.players.map((p) => p.id);
   }
+  distribute(g, givers, task ? 3 : 1);
+}
+
+function distribute(g, givers, amount) {
   g.sharing = {
     givers,
-    amount: task ? 3 : 1,
+    amount,
     deadline: Date.now() + 15000,
     gifts: {},
   };
@@ -549,10 +596,7 @@ function startSharing(g) {
 
 export function share(g, p, turn, recipients, now = Date.now()) {
   const s = g.sharing;
-  check(
-    g.phase === "reveal" && turn === g.turn && s?.givers.includes(p.id),
-    "Du kan ikke dele ut nå.",
-  );
+  check(turn === g.turn && s?.givers.includes(p.id), "Du kan ikke dele ut nå.");
   if (s.gifts[p.id]) return;
   check(s.deadline > now, "Tiden er ute.");
   check(
@@ -565,6 +609,62 @@ export function share(g, p, turn, recipients, now = Date.now()) {
   );
   s.gifts[p.id] = recipients;
   if (s.givers.every((id) => s.gifts[id])) s.deadline = null;
+  if (g.phase === "prepare") {
+    g.chaos = true;
+    p.bonus = p.score = 0;
+    g.phase = "chaos";
+    g.deadline = null;
+  }
+}
+
+export function chooseFinal(g, p, turn, choice, now = Date.now()) {
+  check(
+    g.phase === "prepare" &&
+      turn === g.turn &&
+      p.id === g.leader &&
+      !g.sharing &&
+      g.deadline > now,
+    "Valget er avsluttet.",
+  );
+  check(["bonus", "chaos"].includes(choice));
+  if (choice === "bonus") return ask(g);
+  distribute(g, [p.id], 10);
+  g.deadline = g.sharing.deadline;
+}
+
+export function sharingView(g, me) {
+  const s = g.sharing;
+  if (!s || (g.phase === "prepare" && me?.id !== g.leader)) return;
+  if (g.phase === "chaos") {
+    const totals = {};
+    for (const id of s.gifts[g.leader]) totals[id] = (totals[id] ?? 0) + 1;
+    return { totals };
+  }
+  return {
+    amount: s.amount,
+    givers: s.givers,
+    deadline: s.deadline,
+    count: Object.keys(s.gifts).length,
+    sent: !!s.gifts[me?.id],
+    gifts: s.deadline == null ? s.gifts : undefined,
+  };
+}
+
+export function advanceTimedPhase(g) {
+  if (g.phase === "prepare") return ask(g);
+  check(g.phase === "podium");
+  if (g.place > 1) {
+    g.place = g.podium[g.place - 1] ? g.place - 1 : 1;
+    g.deadline = Date.now() + 2000;
+    return;
+  }
+  g.phase = "done";
+  g.deadline = null;
+  const last = Math.min(...g.players.map((p) => p.score));
+  const losers = g.players.filter((p) => p.score === last);
+  g.loser = names.format(losers.map((p) => p.name));
+  for (const p of losers) prompt(g, "final", p);
+  if (!g.config.social) distribute(g, g.winners, 5);
 }
 
 export function reveal(g, online) {
@@ -613,41 +713,43 @@ export function reveal(g, online) {
 }
 export function next(g) {
   if (g.phase === "round") return newRound(g);
+  if (g.phase === "chaos") return ask(g);
   check(g.phase === "reveal");
   g.sharing = null;
-  if (
-    g.number <
-    (g.sequence?.length ?? (g.final ? g.config.final : g.config.count))
-  )
-    return ask(g);
+  if (g.number < lengthOfRound(g)) return ask(g);
+  g.prompts = [];
+  g.turn = randomUUID();
+  g.deadline = null;
   if (g.solo) {
-    g.prompts = [];
     g.phase = g.final ? "done" : "round";
     return;
   }
-  const players = playing(g).sort((a, b) => b.score - a.score);
-  const slots = g.slots - g.winners.length;
-  const cutoff = players[slots - 1].score;
-  const tied = players.filter((p) => p.score === cutoff);
-  g.winners.push(...players.filter((p) => p.score > cutoff).map((p) => p.id));
-  if (tied.length + g.winners.length > g.slots) {
-    g.tie = tied.map((p) => p.id);
+  if (!g.final) {
+    g.phase = "round";
+    const best = Math.max(...g.players.map((p) => p.score - p.beforeRound));
+    if (best > 0) {
+      const leaders = g.players.filter((p) => p.score - p.beforeRound === best);
+      g.winners = leaders.map((p) => p.id);
+      for (const p of leaders) prompt(g, "escape", p);
+      if (!g.config.social) distribute(g, g.winners, 3);
+    }
+    prompt(g, "round");
+    return;
+  }
+  const best = Math.max(...g.players.map((p) => p.score));
+  const leaders = g.players.filter((p) => p.score === best);
+  if (leaders.length > 1) {
+    g.tie = leaders.map((p) => p.id);
     return ask(g);
   }
-  g.winners.push(...tied.map((p) => p.id));
-  g.prompts = [];
   g.tie = null;
-  for (const p of active(g))
-    if (g.winners.includes(p.id)) {
-      p.safe = true;
-      if (!g.final) prompt(g, "escape", p);
-    }
-  if (g.final) {
-    g.phase = "done";
-    g.loser = active(g)[0].name;
-    prompt(g, "final", active(g)[0]);
-  } else {
-    g.phase = "round";
-    prompt(g, "round");
+  g.winners = [leaders[0].id];
+  g.phase = "podium";
+  g.podium = {};
+  for (const p of g.players) {
+    const place = 1 + g.players.filter((x) => x.score > p.score).length;
+    if (place <= 3) (g.podium[place] ??= []).push(p.id);
   }
+  g.place = g.podium[3] ? 3 : 2;
+  g.deadline = Date.now() + 2000;
 }

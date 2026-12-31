@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { seed } from "../seed.js";
 import {
-  active,
+  advanceTimedPhase,
   playing,
   start,
   submit,
@@ -80,8 +80,16 @@ test("100 full games: 1–20 players, five setups, ties, scoring and finals", (t
           `${setup.name}, ${n} players: stalled in ${g.phase}`,
         );
         if (g.phase === "round") {
+          const before = g.players.map((p) => p.score);
           next(g);
-          assert(g.solo || active(g).every((p) => p.score === 0));
+          assert.deepEqual(
+            g.players.map((p) => p.beforeRound),
+            before,
+          );
+          continue;
+        }
+        if (["prepare", "podium"].includes(g.phase)) {
+          advanceTimedPhase(g);
           continue;
         }
         if (isTask(g.q)) {
@@ -101,15 +109,12 @@ test("100 full games: 1–20 players, five setups, ties, scoring and finals", (t
             [...original.options].sort(),
           );
         }
-        // Identical scores force a tiebreaker. Only the remaining slots answer
-        // in the tiebreaker, even when all non-competing phones also respond.
+        // Force ties in multiplayer, then give the first player the deciding point.
         const competitors = playing(g);
-        const winners = competitors.slice(0, g.slots - g.winners.length);
         const before = g.players.map((p) => p.score);
-        for (const p of g.players) {
-          if (g.tie && competitors.includes(p) && !winners.includes(p))
-            continue;
-          if (!g.tie && !g.solo && g.q.type === "hanoi") continue;
+        for (const p of competitors) {
+          if (g.tie && p !== competitors[0]) continue;
+          if (!g.tie && !g.solo && isTask(g.q)) continue;
           submit(g, p, g.turn, g.q.answer);
         }
         reveal(g, () => true);
@@ -122,8 +127,15 @@ test("100 full games: 1–20 players, five setups, ties, scoring and finals", (t
       }
       assert.equal(g.round, roundCount(setup, n) + 1);
       assert(g.final);
-      assert.equal(active(g).length, 1);
-      assert.equal(g.loser, n === 1 ? undefined : `P${n - 1}`);
+      if (n > 1) {
+        assert.deepEqual(g.winners, ["0"]);
+        assert.equal(
+          g.loser,
+          new Intl.ListFormat("nb").format(
+            g.players.slice(1).map((p) => p.name),
+          ),
+        );
+      } else assert.equal(g.loser, undefined);
       games++;
     }
   assert.equal(games, 100);

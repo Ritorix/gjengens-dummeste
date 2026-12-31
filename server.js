@@ -33,6 +33,10 @@ import {
   ask,
   confirmTask,
   share,
+  sharingView,
+  chooseFinal,
+  advanceTimedPhase,
+  canRepeat,
   screenPrompts,
   beginQuestion,
   hideGrid,
@@ -63,6 +67,8 @@ if (!load("migration:hanoi")) {
 }
 function upgradeRules(rules) {
   for (const rule of rules || []) {
+    if (rule.event === "escape" && rule.name === "Frikjent")
+      rule.name = "Rundevinner";
     if (
       rule.text === "{player}: Ta en liten slurk eller stå over." ||
       rule.text ===
@@ -395,14 +401,16 @@ const online = (g, p) =>
   [...io.sockets.sockets.values()].some(
     (s) => s.data.code === g.code && s.data.key === p.key,
   );
-const stats = (g) =>
+const stats = (g, hidden) =>
   g.players.map((p) => ({
     id: p.id,
     name: p.name,
     avatar: p.avatar,
-    safe: p.safe,
-    score: p.score,
-    total: p.total,
+    score: hidden ? undefined : p.score,
+    total: hidden ? undefined : p.total,
+    roundScore: g.phase === "round" ? p.score - p.beforeRound : undefined,
+    bonus: g.phase === "done" ? p.bonus : undefined,
+    qualifying: g.phase === "done" ? p.qualifying : undefined,
     online: online(g, p),
     answered: answered(g, p),
     ready: g.phase === "instructions" ? g.ready.includes(p.id) : undefined,
@@ -411,7 +419,8 @@ function view(g, key) {
   const me = player(g, key);
   const host = g.host === key || g.tv === key;
   const q = g.q;
-  const sharing = g.sharing;
+  const hidden = g.final && !g.solo && g.phase !== "done";
+  const choosing = g.phase === "prepare" && me?.id === g.leader;
   const show = ["reveal", "round", "done"].includes(g.phase);
   return {
     code: g.code,
@@ -421,36 +430,41 @@ function view(g, key) {
     host,
     tv: g.tv === key,
     requests: host ? g.requests.map(({ id, name }) => ({ id, name })) : [],
-    players: stats(g),
+    players: stats(g, hidden),
     config: g.config,
     setup: g.phase === "lobby" ? g.setup : undefined,
     round: g.round,
     number: g.number,
     tie: g.tie,
     turn: g.turn,
-    deadline: g.deadline,
+    deadline: g.phase === "prepare" && !choosing ? undefined : g.deadline,
     paused: g.paused,
     duration: g.duration,
     final: g.final,
     loser: g.loser,
     solo: g.solo,
-    winners: g.winners,
+    winners: hidden ? undefined : g.winners,
+    decision: choosing && !g.sharing ? true : undefined,
+    choice:
+      g.phase === "done" && g.leader
+        ? { player: g.leader, chaos: !!g.chaos }
+        : undefined,
+    place: g.phase === "podium" ? g.place : undefined,
+    podium: g.phase === "podium" ? g.podium[g.place] : undefined,
+    double: g.double,
+    canRepeat: q && canRepeat(g),
     correct: show ? g.correct : [],
-    finishes: q?.type === "hanoi" ? g.finishes : undefined,
+    finishes:
+      q?.type === "hanoi" || (q?.type === "grid" && show)
+        ? g.finishes
+        : undefined,
     prompts:
       g.tv === key
         ? screenPrompts(g)
         : g.prompts?.filter(
             (r) => r.display !== "tv" && (!r.id || r.id === me?.id),
           ),
-    sharing: sharing && {
-      amount: sharing.amount,
-      givers: sharing.givers,
-      deadline: sharing.deadline,
-      count: Object.keys(sharing.gifts).length,
-      sent: !!sharing.gifts[me?.id],
-      gifts: sharing.deadline == null ? sharing.gifts : undefined,
-    },
+    sharing: sharingView(g, me),
     mine: g.answers[me?.id],
     q: q && {
       text: q.text,
@@ -497,6 +511,14 @@ for (const { value } of db
   .prepare("SELECT value FROM store WHERE key LIKE 'room:%'")
   .all()) {
   const g = JSON.parse(value);
+  // Existing rooms used elimination and did not track a round baseline.
+  if (g.q && g.players.some((p) => p.beforeRound == null)) {
+    for (const p of g.players) {
+      p.beforeRound = 0;
+      delete p.safe;
+    }
+    if (!g.final) g.tie = null;
+  }
   upgradeRules(g.rules);
   g.deck?.forEach(upgradeChoices);
   // Keep the saved TV order, including in rooms with legacy per-player orders.
@@ -594,6 +616,9 @@ function action(s, a) {
       key,
       name: (p?.name || a.name).slice(0, 20),
     });
+  } else if (a.type === "chooseFinal") {
+    check(p);
+    chooseFinal(g, p, a.turn, a.choice, receivedAt);
   } else if (a.type === "share") {
     check(p);
     share(g, p, a.turn, a.recipients, receivedAt);
@@ -604,14 +629,7 @@ function action(s, a) {
     check(p);
     if (a.turn === g.turn && answered(g, p)) return { answer: g.answers[p.id] };
     submit(g, p, a.turn, a.value, receivedAt);
-    if (
-      playing(g).every((x) => answered(g, x)) &&
-      (g.tie ||
-        g.players.every((x) =>
-          x.safe ? !online(g, x) || answered(g, x) : answered(g, x),
-        ))
-    )
-      reveal(g, (x) => online(g, x));
+    if (playing(g).every((x) => answered(g, x))) reveal(g, (x) => online(g, x));
   } else {
     check(host, "Bare verten kan gjøre dette.");
     // Joining players also increment rev. Choosing a preset only needs its ID.
@@ -638,7 +656,7 @@ function action(s, a) {
         g.host = target.key;
         break;
       case "remove":
-        check(target && ["lobby", "done"].includes(g.phase));
+        check(target && g.phase === "lobby");
         g.players = g.players.filter((x) => x !== target);
         if (g.host === target.key) g.host = g.tv;
         break;
@@ -672,7 +690,9 @@ function action(s, a) {
         reveal(g, (x) => online(g, x));
         break;
       case "finishSharing":
-        check(g.phase === "reveal" && g.sharing?.deadline);
+        check(
+          ["reveal", "round", "done"].includes(g.phase) && g.sharing?.deadline,
+        );
         g.sharing.deadline = null;
         break;
       case "next":
@@ -741,6 +761,15 @@ io.on("connection", (s) => {
 });
 setInterval(() => {
   for (const room of rooms.values()) {
+    if (
+      ["prepare", "podium"].includes(room.phase) &&
+      room.deadline <= Date.now()
+    ) {
+      const g = structuredClone(room);
+      advanceTimedPhase(g);
+      commit(g);
+      continue;
+    }
     if (room.sharing?.deadline && room.sharing.deadline <= Date.now()) {
       const g = structuredClone(room);
       g.sharing.deadline = null;

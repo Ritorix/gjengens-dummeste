@@ -25,6 +25,7 @@ import "@fontsource/dm-sans/700.css";
 import "./style.css";
 import Admin from "./admin.jsx";
 import Sharing from "./Sharing.jsx";
+import Results from "./Results.jsx";
 import { Hanoi, HanoiSolution, HanoiPractice, HanoiExample } from "./Hanoi.jsx";
 import { SetupFields, TimeEstimate, EstimatePlayers } from "./SetupFields.jsx";
 import { estimate } from "./setup.js";
@@ -239,12 +240,14 @@ function Home({ online }) {
               navn.
             </p>
             <p>
-              2. Svar riktig for å slippe unna. De beste i hver runde er trygge,
-              men kan fortsatt svare for moro skyld. Ved lik poengsum blir det
-              omspill.
+              2. Alle spiller alle rundene. De tre beste plasseringene
+              sammenlagt gir 3, 2 og 1 bonuspoeng i finalen. Ved lik poengsum
+              får dere samme bonus.
             </p>
             <p>
-              3. De to siste møtes i finalen. Taperen blir Gjengens Dummeste!
+              3. Alle er med i finalen. De tre siste oppgavene gir doble poeng.
+              Ved delt førsteplass blir det omspill. Hvem blir Gjengens
+              Smarteste, og hvem blir Gjengens Dummeste?
             </p>
             <p>
               Spilloppsettet bestemmer hvilke oppgaver og straffer som er med.
@@ -362,9 +365,6 @@ function SettingsPanel({ act, g }) {
           spillere.
         </small>
       )}
-      {g.players.length === 2 && (
-        <small>Med to spillere starter dere rett i finalen.</small>
-      )}
       <button
         disabled={
           !!pending ||
@@ -392,8 +392,6 @@ function Roster({ g, act }) {
           </b>
           {!p.online ? (
             <WifiOff />
-          ) : p.safe ? (
-            "Trygg"
           ) : g.phase === "instructions" ? (
             p.ready ? (
               "Klar"
@@ -408,7 +406,7 @@ function Roster({ g, act }) {
             ) : (
               "…"
             )
-          ) : g.phase !== "lobby" ? (
+          ) : p.score != null ? (
             p.score + " p"
           ) : null}
           {g.host && (
@@ -423,7 +421,7 @@ function Roster({ g, act }) {
               >
                 <Settings />
               </button>
-              {["lobby", "done"].includes(g.phase) && (
+              {g.phase === "lobby" && (
                 <button
                   className="plain"
                   title="Fjern"
@@ -522,9 +520,7 @@ function TaskExample({ hanoi }) {
 }
 function Instructions({ g, act, online }) {
   const hanoi = g.q.type === "hanoi";
-  const players = g.players.filter(
-    (p) => !p.safe && (!g.tie || g.tie.includes(p.id)),
-  );
+  const players = g.players.filter((p) => !g.tie || g.tie.includes(p.id));
   const me = players.find((p) => p.id === g.me);
   return (
     <>
@@ -540,7 +536,8 @@ function Instructions({ g, act, online }) {
         <p>
           Husk hvilke {g.q.tiles} ruter som lyser på mobilen. Når mønsteret
           forsvinner, trykker du på de samme rutene i valgfri rekkefølge. Trykk
-          igjen for å angre et valg. Avslutt med <b>«Lås mønster»</b>.
+          igjen for å angre et valg. Avslutt med <b>«Lås mønster»</b>. Raskeste
+          riktige løsning gir flest poeng.
         </p>
       )}
       <TaskExample hanoi={hanoi} />
@@ -620,10 +617,10 @@ function GridTask({ g, submit }) {
     </>
   );
 }
-function HanoiRanking({ g }) {
+function TaskRanking({ g }) {
   if (!g.finishes?.length) return null;
   return (
-    <div className="ranking" aria-label="Resultater for Hanois tårn">
+    <div className="ranking" aria-label="Resultater for oppgaven">
       {g.finishes.map((f) => {
         const p = g.players.find((x) => x.id === f.id);
         return (
@@ -703,7 +700,9 @@ function Answer({ g, offset, online }) {
       </strong>
       <Question q={q} />
       {q.type === "hanoi" && <small>Raskeste løsning gir flest poeng.</small>}
-      {g.mine != null ? (
+      {g.me && g.tie && !g.tie.includes(g.me) ? (
+        <b>Følg omspillet på storskjermen.</b>
+      ) : g.mine != null ? (
         <h3 className="good">
           <Check />{" "}
           {q.type === "hanoi"
@@ -736,9 +735,7 @@ function Answer({ g, offset, online }) {
           </div>
         </>
       ) : null}
-      {q.type === "hanoi" && (!g.me || g.mine != null) && (
-        <HanoiRanking g={g} />
-      )}
+      {q.type === "hanoi" && (!g.me || g.mine != null) && <TaskRanking g={g} />}
       {!g.me && q.options.length > 0 && (
         <div className="choices">
           {q.options.map((x) => (
@@ -833,12 +830,19 @@ function Game({ g, act, offset, online }) {
               )
             ) : (
               <>
-                <div className="eyebrow">
-                  {g.final ? "Finale" : `Runde ${g.round}`} ·{" "}
-                  {g.tie ? "Omspill" : `Spørsmål ${g.number}`} · {g.q.category}
-                </div>
-                {me?.safe && !done && (
-                  <b>Du er trygg! Spill videre for moro skyld.</b>
+                {[
+                  "instructions",
+                  "countdown",
+                  "question",
+                  "preview",
+                  "reveal",
+                ].includes(g.phase) && (
+                  <div className="eyebrow">
+                    {g.final ? "Finale" : `Runde ${g.round}`} ·{" "}
+                    {g.tie ? "Omspill" : `Spørsmål ${g.number}`} ·{" "}
+                    {g.q.category}
+                    {g.double && <b className="good"> · Doble poeng!</b>}
+                  </div>
                 )}
                 {g.tie && (
                   <b>
@@ -864,13 +868,14 @@ function Game({ g, act, offset, online }) {
                       <>
                         <h2>Fasit</h2>
                         <Tiles pattern={g.q.answer} mine={g.mine} />
+                        <TaskRanking g={g} />
                       </>
                     ) : (
                       <>
                         <Question q={g.q} />
                         {g.q.type === "hanoi" ? (
                           <>
-                            <HanoiRanking g={g} />
+                            <TaskRanking g={g} />
                             <HanoiSolution key={g.turn} q={g.q} mine={g.mine} />
                           </>
                         ) : (
@@ -892,7 +897,7 @@ function Game({ g, act, offset, online }) {
                         )}
                       </>
                     )}
-                    {me && (
+                    {me && (!g.tie || g.tie.includes(me.id)) && (
                       <h3>
                         {g.correct.includes(me.id)
                           ? g.q.type === "closest" && g.mine !== g.q.answer
@@ -909,49 +914,31 @@ function Game({ g, act, offset, online }) {
                             g.players
                               .filter(
                                 (p) =>
-                                  !p.safe &&
                                   (!g.tie || g.tie.includes(p.id)) &&
                                   g.correct.includes(p.id),
                               )
                               .map((p) => p.name)
                               .join(", ") || "Ingen"
                           }`
-                        : `${g.correct.length} av ${g.players.length} svarte riktig`}
+                        : `${g.correct.length} av ${g.tie?.length ?? g.players.length} svarte riktig`}
                     </p>
                   </>
                 ) : (
                   <>
-                    <div className="confetti" aria-hidden>
-                      {Array.from({ length: 44 }, (_, i) => (
-                        <i
-                          key={i}
-                          style={{
-                            left: `${(i * 37) % 100}%`,
-                            animationDelay: `${(i % 11) * 0.12}s`,
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <img className="mascot" src="/brain.svg" />
-                    <h2>
-                      {g.solo
-                        ? done
-                          ? "Spill fullført!"
-                          : "Runde fullført!"
-                        : done
-                          ? "Gjengens Dummeste"
-                          : "Disse slipper unna!"}
-                    </h2>
-                    <h1 className="good">
-                      {g.solo
-                        ? `${g.players[0]?.score ?? 0} poeng`
-                        : done
-                          ? g.loser
-                          : g.players
-                              .filter((p) => g.winners.includes(p.id))
-                              .map((p) => p.name)
-                              .join(", ")}
-                    </h1>
+                    {done && (
+                      <div className="confetti" aria-hidden>
+                        {Array.from({ length: 44 }, (_, i) => (
+                          <i
+                            key={i}
+                            style={{
+                              left: `${(i * 37) % 100}%`,
+                              animationDelay: `${(i % 11) * 0.12}s`,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    <Results key={g.turn} {...{ g, act, offset, online }} />
                   </>
                 )}
                 {g.prompts?.map((r, i) => (
@@ -966,7 +953,7 @@ function Game({ g, act, offset, online }) {
             {g.host &&
               (lobby ? (
                 <SettingsPanel {...{ act, g }} />
-              ) : done ? (
+              ) : done && !g.sharing?.deadline ? (
                 <button onClick={() => act("reset")}>Spill igjen</button>
               ) : (
                 <>
@@ -985,7 +972,8 @@ function Game({ g, act, offset, online }) {
                     </div>
                   ) : g.phase === "instructions" ? (
                     <small>Nedtellingen starter når alle er klare.</small>
-                  ) : g.sharing?.deadline ? (
+                  ) : ["prepare", "podium"].includes(g.phase) ? null : g.sharing
+                      ?.deadline ? (
                     <button onClick={() => act("finishSharing")}>
                       Avslutt utdeling
                     </button>
@@ -999,9 +987,11 @@ function Game({ g, act, offset, online }) {
                     <div className="stack">
                       {["question", "reveal"].includes(g.phase) && (
                         <>
-                          <button onClick={() => act("repeat")}>
-                            Gjenta spørsmål
-                          </button>
+                          {g.canRepeat && (
+                            <button onClick={() => act("repeat")}>
+                              Gjenta spørsmål
+                            </button>
+                          )}
                           <button onClick={() => act("skipQuestion")}>
                             Bytt spørsmål
                           </button>
@@ -1024,8 +1014,8 @@ function Game({ g, act, offset, online }) {
             {me && (
               <>
                 <b>
-                  {me.avatar} {me.name} · {me.total || 0} riktige
-                  {!lobby && ` · ${me.score} p i runden`}
+                  {me.avatar} {me.name}
+                  {me.score != null && ` · ${me.total} riktige · ${me.score} p`}
                 </b>
               </>
             )}
