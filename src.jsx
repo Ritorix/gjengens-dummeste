@@ -158,7 +158,7 @@ function Home({ online }) {
                 disabled={!online || busy || !ready}
                 onClick={create}
               >
-                <Tv /> Opprett spill på TV
+                <Tv /> Opprett spill
               </button>
             </>
           )}

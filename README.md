@@ -21,7 +21,7 @@ Har du blitt **trygg**? Da slipper du finalen. Du kan fortsatt spille for moro s
 
 Åpne spilladressen på en TV eller en datamaskin koblet til TV-en. Hvis dere mangler en spilladresse, finner den som skal sette opp spillet veiledningen i [siste kapittel](#for-teknisk-personell).
 
-1. Trykk **Opprett spill på TV**. La QR-koden stå på skjermen mens alle blir med.
+1. Trykk **Opprett spill**. La QR-koden stå på skjermen mens alle blir med.
 2. Vil du spille selv? Bli med fra din egen mobil. Trykk på tannhjulet ved siden av navnet ditt på TV-en for å styre spillet fra mobilen.
 3. Åpne **Spilloppsett** og velg et lagret spill. Første gang anbefaler vi **Standard**.
 4. Trykk **Start spillet** når alle er med. Én spiller er nok.

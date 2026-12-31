@@ -1144,7 +1144,7 @@ test(
     assert.match(await time.innerText(), /9 spillere/);
     await tv.reload();
     await tv.getByText("Spilloppsett · Norgesspill").waitFor();
-    await tv.getByText("Opprett spill på TV").click();
+    await tv.getByText("Opprett spill", { exact: true }).click();
     const code = await tv.locator(".pin").textContent();
     const phones = await Promise.all(
       ["Ola", "Emil", "Kari"].map(async (name) => {
